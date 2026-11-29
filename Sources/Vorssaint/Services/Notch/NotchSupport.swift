@@ -242,6 +242,8 @@ struct NotchBand: Equatable {
     var pageSectionsButton = false
     /// Beside the sections button, a way home to Controls.
     var homeButton = false
+    /// Keep open leads the row too, so every page has it.
+    var pinButton = false
 
     init() {}
 
@@ -252,13 +254,15 @@ struct NotchBand: Equatable {
             ? max(0, (contentWidth - geometry.headerCameraGap) / 2 - Self.cameraClearance) : max(0, contentWidth)
         sectionsButton = geometry.rowShowsSectionsButton
         homeButton = sectionsButton && geometry.homeButtonInRow
+        pinButton = sectionsButton && NotchHomeSupport.isEnabled
         trailingSectionsButton = geometry.sectionsButtonEndsRow && besideCamera && side >= geometry.trailingSectionsRoom
         pageSectionsButton = geometry.sectionsButtonEndsRow && !trailingSectionsButton
     }
 
     /// What the leading side leaves the page's own controls.
     var leadingRoom: CGFloat {
-        max(0, side - (sectionsButton ? Self.sectionsButtonRoom : 0) - (homeButton ? Self.sectionsButtonRoom : 0))
+        max(0, side - (sectionsButton ? Self.sectionsButtonRoom : 0) - (homeButton ? Self.sectionsButtonRoom : 0)
+               - (pinButton ? Self.sectionsButtonRoom : 0))
     }
 }
 

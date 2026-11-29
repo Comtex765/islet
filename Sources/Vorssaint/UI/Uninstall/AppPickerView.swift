@@ -10,8 +10,14 @@ struct AppPickerView: View {
     @State private var query = ""
     @State private var isLoading = false
     @State private var isBrowsingApplications = false
+    @State private var hovered: URL?
+    @FocusState private var searchFocused: Bool
 
     var compact = false
+    /// Lives inside another view as its main content: no title or Cancel,
+    /// a large search field that takes the keyboard, larger rows, and Return
+    /// picks the first match.
+    var embedded = false
     var canBrowseApplications = false
     /// Whether a program that is not packaged as an app may be chosen too.
     /// Only the lists that can recognize one at runtime ask for this: offering
@@ -27,6 +33,7 @@ struct AppPickerView: View {
     var onSelectApp: ((InstalledApps.InstalledApp) -> Void)? = nil
 
     init(compact: Bool = false,
+         embedded: Bool = false,
          canBrowseApplications: Bool = false,
          acceptsExecutables: Bool = false,
          emptyNote: String? = nil,
@@ -35,6 +42,7 @@ struct AppPickerView: View {
          onSelectApp: ((InstalledApps.InstalledApp) -> Void)? = nil,
          loadApps: @escaping () -> [InstalledApps.InstalledApp] = { InstalledApps.installedApplications() }) {
         self.compact = compact
+        self.embedded = embedded
         self.canBrowseApplications = canBrowseApplications
         self.acceptsExecutables = acceptsExecutables
         self.emptyNote = emptyNote
@@ -55,15 +63,19 @@ struct AppPickerView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 9 : 12) {
-            header
-            TextField(l10n.s.uninstallerPickerSearch, text: $query)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: compact ? 11 : 13))
+        VStack(alignment: .leading, spacing: embedded ? 10 : compact ? 9 : 12) {
+            if embedded {
+                embeddedSearch
+            } else {
+                header
+                TextField(l10n.s.uninstallerPickerSearch, text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: compact ? 11 : 13))
+            }
             appList
         }
-        .padding(compact ? 10 : 18)
-        .frame(width: compact ? nil : 520, height: compact ? nil : 560)
+        .padding(embedded ? 0 : compact ? 10 : 18)
+        .frame(width: compact || embedded ? nil : 520, height: compact || embedded ? nil : 560)
         .onAppear { loadAppsIfNeeded() }
         .fileImporter(isPresented: $isBrowsingApplications,
                       allowedContentTypes: acceptsExecutables
@@ -72,6 +84,37 @@ struct AppPickerView: View {
             guard let url = try? result.get() else { return }
             onSelect(url)
         }
+    }
+
+    /// A large field with a magnifier, focused as soon as it shows.
+    private var embeddedSearch: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.secondary)
+            TextField(l10n.s.uninstallerPickerSearch, text: $query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 15))
+                .focused($searchFocused)
+                .onSubmit {
+                    guard let first = filteredApps.first else { return }
+                    choose(first)
+                }
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onAppear { DispatchQueue.main.async { searchFocused = true } }
+    }
+
+    private func choose(_ app: InstalledApps.InstalledApp) {
+        if let onSelectApp { onSelectApp(app) } else { onSelect(app.url) }
     }
 
     private var header: some View {
@@ -129,20 +172,21 @@ struct AppPickerView: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(apps) { app in
                         Button {
-                            if let onSelectApp {
-                                onSelectApp(app)
-                            } else {
-                                onSelect(app.url)
-                            }
+                            choose(app)
                         } label: {
-                            AppPickerRow(app: app, compact: compact)
+                            AppPickerRow(app: app, compact: compact, large: embedded,
+                                         highlighted: embedded && (hovered == app.url
+                                             || (hovered == nil && !query.isEmpty && app.url == apps.first?.url)))
                         }
                         .buttonStyle(.plain)
+                        .onHover { inside in
+                            if inside { hovered = app.url } else if hovered == app.url { hovered = nil }
+                        }
                     }
                 }
                 .padding(.vertical, 3)
             }
-            .frame(height: compact ? 235 : nil)
+            .frame(height: embedded ? 300 : compact ? 235 : nil)
         }
     }
 
@@ -162,19 +206,21 @@ struct AppPickerView: View {
 private struct AppPickerRow: View {
     let app: InstalledApps.InstalledApp
     var compact: Bool
+    var large = false
+    var highlighted = false
 
     var body: some View {
-        HStack(spacing: compact ? 7 : 10) {
+        HStack(spacing: large ? 12 : compact ? 7 : 10) {
             Image(nsImage: app.icon)
                 .resizable()
-                .frame(width: compact ? 20 : 28, height: compact ? 20 : 28)
+                .frame(width: large ? 34 : compact ? 20 : 28, height: large ? 34 : compact ? 20 : 28)
             VStack(alignment: .leading, spacing: 1) {
                 let location = app.identity.flatMap(InstalledApps.location(for:))
                 Text(app.name)
-                    .font(.system(size: compact ? 11 : 13, weight: .medium))
+                    .font(.system(size: large ? 14 : compact ? 11 : 13, weight: .medium))
                     .lineLimit(1)
                 Text(location ?? app.bundleID ?? app.url.path)
-                    .font(.system(size: compact ? 9 : 11))
+                    .font(.system(size: large ? 11 : compact ? 9 : 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(location == nil ? .middle : .head)
@@ -183,10 +229,10 @@ private struct AppPickerRow: View {
         }
         .contentShape(Rectangle())
         .padding(.horizontal, compact ? 5 : 8)
-        .padding(.vertical, compact ? 5 : 7)
+        .padding(.vertical, large ? 6 : compact ? 5 : 7)
         .background {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.primary.opacity(0.001))
+            RoundedRectangle(cornerRadius: large ? 10 : 6, style: .continuous)
+                .fill(Color.primary.opacity(highlighted ? 0.1 : 0.001))
         }
     }
 }

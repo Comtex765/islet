@@ -875,6 +875,7 @@ enum DefaultsKey {
     static let notchShowPlayingMusic = "notchShowPlayingMusic"
     static let notchIncludeOtherPlayers = "notchIncludeOtherPlayers"
     static let notchMusicShowVolume = "notchMusicShowVolume"
+    static let personalRemovedFeatures = "personalRemovedFeatures" // comma list of AppFeature raw values taken out of the build
     static let notchMusicShortcuts = "notchMusicShortcuts" // comma list of NotchModule raw values under the player
     static let notchPreferredPlayer = "notchPreferredPlayer"
     static let notchDefaultProfileInitialized = "notchDefaultProfileInitialized" // local migration marker; never backed up

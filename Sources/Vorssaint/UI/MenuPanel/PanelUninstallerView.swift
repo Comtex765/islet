@@ -77,7 +77,7 @@ struct PanelUninstallerView: View {
     private var header: some View {
         HStack(spacing: 8) {
             Label(l10n.s.uninstallerName, systemImage: "trash")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: QuickUninstall.isEnabled ? 15 : 12, weight: .semibold))
             Spacer()
             Button {
                 // Closing means cancel: a scan left running would come back
@@ -95,7 +95,28 @@ struct PanelUninstallerView: View {
         }
     }
 
-    private var emptyState: some View {
+    /// The personal build looks apps up by typing: the list with its search
+    /// field is the whole empty state, picked apps go to quick uninstall.
+    @ViewBuilder private var emptyState: some View {
+        if QuickUninstall.isEnabled {
+            VStack(spacing: 8) {
+                if let refusal = uninstaller.refusal {
+                    UninstallRefusalNote(refusal: refusal, compact: true)
+                }
+                AppPickerView(embedded: true, emptyNote: l10n.s.uninstallerPickerHiddenNote) {
+                } onSelect: { url in
+                    QuickUninstall.shared.start(appURL: url)
+                } loadApps: { UninstallerSupport.offeredApplications() }
+                if !permissions.fullDiskAccess {
+                    FullDiskAccessNote(compact: true)
+                }
+            }
+        } else {
+            classicEmptyState
+        }
+    }
+
+    private var classicEmptyState: some View {
         VStack(spacing: 8) {
             // One compact row: drop an app on it, or choose one.
             HStack(spacing: 10) {

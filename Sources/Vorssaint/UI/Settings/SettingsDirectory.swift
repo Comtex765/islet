@@ -331,6 +331,7 @@ enum SettingsDirectory {
                 // is hidden, so the hub is always the way back.
                 SettingsDirectoryItem(page: .features, title: FeatureStrings.hub(language).pageTitle,
                                        icon: "square.grid.2x2",
+                                       keywords: [FeatureRemovalStrings.localized(language).removedTitle],
                                        featureKeywords: AppFeature.allCases.map {
                                         ($0, [$0.hubTitle(s, hub: FeatureStrings.hub(language), language: language)])
                                        }),

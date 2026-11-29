@@ -376,6 +376,16 @@ struct FeatureHubSettings: View {
     /// Groups start open and are measured before scrolling begins.
     /// Closing a group removes its feature rows until the user reopens it.
     private func groupCard(_ group: FeatureGroup) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            featureGroupCard(group)
+            // Removed features follow the last group.
+            if PersonalFeatureRemoval.isEnabled, group == FeatureGroup.allCases.last {
+                RemovedFeaturesCard(hub: hub)
+            }
+        }
+    }
+
+    private func featureGroupCard(_ group: FeatureGroup) -> some View {
         let members = AppFeature.features(in: group)
         let installed = members.filter(\.isAvailable).count
         return SettingsCard {
@@ -655,6 +665,7 @@ private struct FeatureHubRow: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @State private var confirmingExtensions = false
+    @State private var confirmingRemoval = false
     @State private var hovering = false
     @State private var showingMetadata = false
     let feature: AppFeature
@@ -728,11 +739,36 @@ private struct FeatureHubRow: View {
             }
             metadata
             installAction
+            if PersonalFeatureRemoval.canRemove(feature) {
+                Button {
+                    confirmingRemoval = true
+                } label: {
+                    Image(systemName: "minus.circle")
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.plain)
+                .help(FeatureRemovalStrings.localized(l10n.language).remove)
+                .accessibilityLabel(FeatureRemovalStrings.localized(l10n.language).remove)
+            }
         }
         .padding(.vertical, 7)
         .padding(.horizontal, 8)
         .background(rowFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onHover { hovering = $0 }
+        .alert(String(format: FeatureRemovalStrings.localized(l10n.language).confirmTitleFormat,
+                      feature.hubTitle(l10n.s, hub: hub)),
+               isPresented: $confirmingRemoval) {
+            Button(FeatureRemovalStrings.localized(l10n.language).remove, role: .destructive) {
+                withAnimation(.easeOut(duration: 0.22)) {
+                    if installed { FeatureRuntime.shared.setAvailable([feature], false) }
+                    PersonalFeatureRemoval.setRemoved(feature, true)
+                    features.objectWillChange.send()
+                }
+            }
+            Button(hub.presetConfirmCancel, role: .cancel) {}
+        } message: {
+            Text(FeatureRemovalStrings.localized(l10n.language).confirmMessage)
+        }
         .alert(hub.notchUninstallTitle, isPresented: $confirmingExtensions) {
             Button(hub.notchUninstallWithExtensions) { flip(to: false, alongside: installedExtensions) }
             Button(hub.notchUninstallKeepExtensions) { flip(to: false) }
@@ -1349,6 +1385,41 @@ extension AppPermission {
         case .calendar: return FeatureStrings.notchCalendar(L10n.shared.language).permission
         case .camera: return FeatureStrings.cameraPreview(L10n.shared.language).permExplain
         case .appManagement: return hub.explainAppManagement
+        }
+    }
+}
+
+/// Features taken out of this build, each with a way back.
+private struct RemovedFeaturesCard: View {
+    @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var features = FeatureRuntime.shared
+    let hub: FeatureHubStrings
+
+    var body: some View {
+        let text = FeatureRemovalStrings.localized(l10n.language)
+        let removed = AppFeature.allCases.filter { PersonalFeatureRemoval.removed.contains($0) }
+        if !removed.isEmpty {
+            SettingsCard(title: text.removedTitle) {
+                Text(text.removedCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(removed, id: \.self) { feature in
+                    HStack(spacing: 10) {
+                        Image(systemName: feature.symbolName)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 20)
+                        Text(feature.hubTitle(l10n.s, hub: hub))
+                        Spacer()
+                        Button(text.restore) {
+                            PersonalFeatureRemoval.setRemoved(feature, false)
+                            features.objectWillChange.send()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+            }
         }
     }
 }

@@ -242,7 +242,9 @@ extension AppFeature {
     static let removedFromBuild: Set<AppFeature> = []
     #endif
 
-    var isRemovedFromBuild: Bool { Self.removedFromBuild.contains(self) }
+    var isRemovedFromBuild: Bool {
+        Self.removedFromBuild.contains(self) || PersonalFeatureRemoval.removed.contains(self)
+    }
 
     /// The feature's own enable keys; any one being true means the feature is
     /// engaged. Empty means the feature works on demand (a panel tile, a
@@ -652,5 +654,42 @@ extension AppPermission {
         case .camera: return "camera"
         case .appManagement: return "app.badge"
         }
+    }
+}
+
+/// Features the person took out of their build from the Features page: like
+/// the build's own removals they never load or show, until restored there.
+/// Personal build only; elsewhere the list stays empty.
+enum PersonalFeatureRemoval {
+    #if VORSSAINT_PERSONAL
+    static let isEnabled = true
+    #else
+    static let isEnabled = false
+    #endif
+
+    private static let lock = NSLock()
+    private static var cache: Set<AppFeature>?
+
+    static var removed: Set<AppFeature> {
+        guard isEnabled else { return [] }
+        lock.lock(); defer { lock.unlock() }
+        if let cache { return cache }
+        let loaded = Set((UserDefaults.standard.string(forKey: DefaultsKey.personalRemovedFeatures) ?? "")
+            .split(separator: ",").compactMap { AppFeature(rawValue: String($0)) })
+        cache = loaded
+        return loaded
+    }
+
+    /// Features that must stay: the island everything hangs from.
+    static func canRemove(_ feature: AppFeature) -> Bool { isEnabled && feature != .notch }
+
+    static func setRemoved(_ feature: AppFeature, _ removed: Bool) {
+        var next = self.removed
+        if removed { next.insert(feature) } else { next.remove(feature) }
+        lock.lock()
+        cache = next
+        lock.unlock()
+        UserDefaults.standard.set(next.map(\.rawValue).sorted().joined(separator: ","),
+                                  forKey: DefaultsKey.personalRemovedFeatures)
     }
 }

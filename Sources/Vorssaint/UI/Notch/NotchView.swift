@@ -371,13 +371,14 @@ struct NotchView: View {
                 // The island's own marks follow the page's controls while they
                 // fit their side, never pushing them under the camera; the menu
                 // offers the same actions either way.
+                let pin = !rowHasPin(band)
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) { items.trailing; trailingSections(band); updateControl(band); pinMark }
+                    HStack(spacing: 6) { items.trailing; trailingSections(band); updateControl(band); if pin { pinMark } }
                     HStack(spacing: 6) {
                         items.trailing; trailingSections(band)
-                        NotchUpdateControl(action: service.showUpdate, compact: true); pinMark
+                        NotchUpdateControl(action: service.showUpdate, compact: true); if pin { pinMark }
                     }
-                    HStack(spacing: 6) { items.trailing; trailingSections(band); pinMark }
+                    HStack(spacing: 6) { items.trailing; trailingSections(band); if pin { pinMark } }
                     HStack(spacing: 6) { items.trailing; trailingSections(band) }
                 }
             }
@@ -405,6 +406,21 @@ struct NotchView: View {
                 service.select(NotchHomeSupport.home)
             }
         }
+        if band.trailingSectionsButton, NotchHomeSupport.isEnabled { pinToggle }
+    }
+
+    /// Keep open, on every page of the personal build.
+    private var pinToggle: some View {
+        NotchIconButton(symbol: service.pinned ? "pin.fill" : "pin",
+                        title: service.pinned ? text.unpin : text.pin, selected: service.pinned) {
+            service.pinned.toggle()
+        }
+    }
+
+    /// The row's own pin, unless the row already leads with one.
+    private func rowHasPin(_ band: NotchBand) -> Bool {
+        NotchHomeSupport.isEnabled && (band.pinButton || band.trailingSectionsButton)
+            && !service.showingSections && !showsDetail
     }
 
     private func updateControl(_ band: NotchBand) -> some View {
@@ -443,6 +459,7 @@ struct NotchView: View {
                     service.select(NotchHomeSupport.home)
                 }
             }
+            if band.pinButton { pinToggle }
         }
     }
 
