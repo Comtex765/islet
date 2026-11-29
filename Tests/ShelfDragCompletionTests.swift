@@ -97,7 +97,14 @@ enum ShelfDragCompletionContract {
         var showingSections = false
         var pinned = false
         var heldDrag = false
+        var holdsForDroppedFiles = false
         var closures = 0
+        func releaseDroppedFilesHold(collapsing: Bool) {
+            guard holdsForDroppedFiles else { return }
+            holdsForDroppedFiles = false
+            pinned = false
+            if collapsing, expanded { collapse() }
+        }
         var dragMoves: [CGPoint] = []
         func fileDragChanged(_ active: Bool, internalDrag: Bool) { heldDrag = active && internalDrag }
         func shelfDragMoved(to point: CGPoint) { dragMoves.append(point) }

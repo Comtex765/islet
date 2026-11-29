@@ -226,8 +226,23 @@ extension AppFeature {
     }
 
     func isAvailable(in defaults: UserDefaults) -> Bool {
-        defaults.bool(forKey: availabilityKey)
+        !isRemovedFromBuild && defaults.bool(forKey: availabilityKey)
     }
+
+    /// Features this personal build leaves out: they never load, never
+    /// install and never show in Settings, the panel or the island. The cases
+    /// stay because their raw values are persisted identities.
+    /// Only the personal app build drops them; the test suite still covers
+    /// the upstream behaviour of every feature.
+    #if VORSSAINT_PERSONAL
+    static let removedFromBuild: Set<AppFeature> = [
+        .screenshot, .screenRecorder, .screenOCR, .colorPicker, .mediaTools, .cameraPreview,
+    ]
+    #else
+    static let removedFromBuild: Set<AppFeature> = []
+    #endif
+
+    var isRemovedFromBuild: Bool { Self.removedFromBuild.contains(self) }
 
     /// The feature's own enable keys; any one being true means the feature is
     /// engaged. Empty means the feature works on demand (a panel tile, a
@@ -412,7 +427,7 @@ extension AppFeature {
     }
 
     static func features(in group: FeatureGroup) -> [AppFeature] {
-        allCases.filter { $0.group == group }
+        allCases.filter { $0.group == group && !$0.isRemovedFromBuild }
     }
 
     /// The Dynamic Island's extensions: everything else in its group. They

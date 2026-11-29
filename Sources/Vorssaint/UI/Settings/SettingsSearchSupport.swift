@@ -123,7 +123,7 @@ enum SettingsSearchSupport {
     /// distinguishable from the containing Clipboard page.
     static func featureItems(language: AppLanguage,
                              title: (AppFeature) -> String) -> [SettingsSearchItem] {
-        AppFeature.allCases.map { feature in
+        AppFeature.allCases.filter { !$0.isRemovedFromBuild }.map { feature in
             SettingsSearchItem(id: .feature(feature),
                                destination: feature.settingsDestination,
                                title: feature == .clipboardHistory

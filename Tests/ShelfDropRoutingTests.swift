@@ -63,6 +63,7 @@ enum ShelfDropRoutingContract {
         var choosingFileDropDestination = false
         var targetsMediaDrop = false
         var pinned = false
+        var holdsForDroppedFiles = false
         var geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 32, cameraWidth: 180)
         var expandedGeometry: NotchGeometry { geometry }
         var surfaceSize: CGSize { geometry.expandedSize(module: .files) }
@@ -230,8 +231,9 @@ enum ShelfDropRoutingTests {
                         suite.expect(files.inputs == urls && !notch.pinned && Context.ShelfService.shared.ordinaryAccepts == 0,
                                "optimization receives the full input batch without pinning the island or shelving source files")
                     } else {
-                        suite.expect(Context.ShelfService.shared.ordinaryAccepts == 1 && !notch.pinned,
-                               "ordinary drops keep the original shelf delivery path")
+                        suite.expect(Context.ShelfService.shared.ordinaryAccepts == 1
+                                     && notch.pinned && notch.holdsForDroppedFiles,
+                               "ordinary drops reach the shelf and pin the island until a file leaves")
                     }
                     suite.expect(!notch.choosingFileDropDestination && !notch.targetsMediaDrop,
                            "a finished drop removes its transient destinations")
@@ -290,8 +292,10 @@ enum ShelfDropRoutingTests {
                            "every new compatible drag offers both destinations even with an existing media workspace")
                     let area = NotchFileToolsSupport.mediaDropArea(in: repeatDrop.geometry, size: repeatDrop.surfaceSize)
                     _ = repeatDrop.updateFileDrop(at: CGPoint(x: optimize ? area.midX : 40, y: area.midY))
-                    suite.expect(repeatDrop.accept(board) && files.mediaPresented == optimize && repeatDrop.pinned == initiallyPinned,
-                           "each drop follows its new destination and leaves the user's pin choice untouched")
+                    let pinnedBefore = repeatDrop.pinned
+                    suite.expect(repeatDrop.accept(board) && files.mediaPresented == optimize
+                                 && repeatDrop.pinned == (optimize ? pinnedBefore : true),
+                           "each drop follows its new destination; only a shelf drop pins the island")
                     if optimize { suite.expect(files.inputs == [input], "a new optimization replaces only the deliberately selected input") }
                     else { suite.expect(files.inputs == [image], "choosing the shelf hides media without discarding its previous work") }
                 }
