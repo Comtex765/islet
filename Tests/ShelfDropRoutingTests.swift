@@ -9,6 +9,7 @@ enum ShelfDropRoutingContract {
     enum AppFeature {
         static var shelf = Feature()
         static var mediaTools = Feature()
+        static var uninstaller = Feature()
         struct Feature { var isAvailable = true }
     }
     enum NotchSupport {
@@ -64,6 +65,9 @@ enum ShelfDropRoutingContract {
         var targetsMediaDrop = false
         var pinned = false
         var holdsForDroppedFiles = false
+        var dropUninstallsApp = false
+        var uninstalledApps: [URL] = []
+        func startQuickUninstall(_ app: URL) { uninstalledApps.append(app) }
         var geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 32, cameraWidth: 180)
         var expandedGeometry: NotchGeometry { geometry }
         var surfaceSize: CGSize { geometry.expandedSize(module: .files) }
@@ -99,6 +103,41 @@ enum ShelfDropRoutingContract {
 
 enum ShelfDropRoutingTests {
     private typealias Context = ShelfDropRoutingContract
+
+    /// One app dragged onto the island offers Uninstall beside the Shelf.
+    private static func appDrops(_ suite: TestSuite, board: NSPasteboard) {
+        let app = URL(fileURLWithPath: "/Applications/Example.app")
+        for uninstall in [false, true] {
+            Context.ShelfService.shared = Context.ShelfService()
+            let notch = Context.Notch()
+            board.clearContents()
+            board.writeObjects([app as NSURL])
+            notch.beginFileDrop(board)
+            suite.expect(notch.choosingFileDropDestination && notch.dropUninstallsApp,
+                         "a single app drag offers the Uninstall destination")
+            let area = NotchFileToolsSupport.mediaDropArea(in: notch.geometry, size: notch.surfaceSize)
+            suite.expect(notch.updateFileDrop(at: CGPoint(x: uninstall ? area.midX : 40, y: area.midY)),
+                         "both destinations accept an app")
+            suite.expect(notch.accept(board), "the app drop is accepted")
+            suite.expect(notch.uninstalledApps == (uninstall ? [app] : [])
+                         && Context.ShelfService.shared.ordinaryAccepts == (uninstall ? 0 : 1),
+                         "Uninstall starts the quick uninstall; the Shelf side shelves the app as before")
+            suite.expect(!notch.dropUninstallsApp, "the drop ends its destination choice")
+        }
+        Context.AppFeature.uninstaller.isAvailable = false
+        let notch = Context.Notch()
+        board.clearContents()
+        board.writeObjects([app as NSURL])
+        notch.beginFileDrop(board)
+        suite.expect(!notch.dropUninstallsApp, "without the uninstaller an app drag only offers the Shelf")
+        notch.endFileDrop()
+        Context.AppFeature.uninstaller.isAvailable = true
+        board.clearContents()
+        board.writeObjects([app as NSURL, URL(fileURLWithPath: "/Applications/Other.app") as NSURL])
+        notch.beginFileDrop(board)
+        suite.expect(!notch.dropUninstallsApp, "several apps at once are never uninstalled from a drop")
+        notch.endFileDrop()
+    }
 
     static func run(_ suite: TestSuite) {
         let board = NSPasteboard.withUniqueName()
@@ -178,6 +217,7 @@ enum ShelfDropRoutingTests {
         }
         Context.AppFeature.shelf.isAvailable = true
         Context.UserDefaults.standard.enabled = true
+        appDrops(suite, board: board)
         mediaDrops(suite)
     }
 

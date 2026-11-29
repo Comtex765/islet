@@ -29,6 +29,7 @@ struct UninstallerView: View {
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.uninstallerCommandBarEnabled) private var commandBarEnabled = false
     @AppStorage(DefaultsKey.uninstallerWatchesTrash) private var watchesTrash = false
+    @AppStorage(DefaultsKey.uninstallerQuickMode) private var quickMode = true
     @State private var dropTargeted = false
     @State private var showingAppPicker = false
     @State private var pendingHomebrewRemoval: AppUninstaller.HomebrewRemovalConfirmation?
@@ -75,6 +76,12 @@ struct UninstallerView: View {
 
     private var commandBarToggle: some View {
         Form {
+            Section {
+                Toggle(QuickUninstallStrings.localized(l10n.language).quickModeTitle, isOn: $quickMode)
+                Text(QuickUninstallStrings.localized(l10n.language).quickModeCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Section {
                 Toggle(l10n.s.uninstallerCommandBarToggle, isOn: $commandBarEnabled)
                 Text(l10n.s.uninstallerCommandBarCaption)
@@ -143,12 +150,12 @@ struct UninstallerView: View {
                 showingAppPicker = false
             } onSelect: { url in
                 showingAppPicker = false
-                uninstaller.select(appURL: url)
+                begin(url)
             } loadApps: { UninstallerSupport.offeredApplications() }
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard let app = urls.first(where: { $0.pathExtension == "app" }) ?? urls.first else { return false }
-            return uninstaller.select(appURL: app)
+            return begin(app)
         } isTargeted: { dropTargeted = $0 }
     }
 
@@ -363,6 +370,13 @@ struct UninstallerView: View {
             get: { uninstaller.items.first(where: { $0.id == item.id })?.include ?? false },
             set: { uninstaller.setInclude($0, for: item.id) }
         )
+    }
+
+    /// Quick mode confirms once with everything chosen; otherwise the
+    /// checklist opens as before.
+    @discardableResult
+    private func begin(_ url: URL) -> Bool {
+        quickMode ? QuickUninstall.shared.start(appURL: url) : uninstaller.select(appURL: url)
     }
 
     private func choose() {

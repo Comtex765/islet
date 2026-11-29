@@ -132,6 +132,8 @@ final class NotchService: ObservableObject {
     weak var directMediaDropWorkspace: MediaWorkspaceSelection?
     @Published private(set) var choosingFileDropDestination = false
     @Published private(set) var targetsMediaDrop = false
+    /// The drag carries one app, so the second destination uninstalls it.
+    @Published private(set) var dropUninstallsApp = false
     @Published private(set) var selectedMetric: MetricDetailKind?
     @Published private(set) var captureControls: ScreenCaptureSelectionOptions?
     @Published private(set) var captureControlsCollapsed = false
@@ -2318,7 +2320,10 @@ final class NotchService: ObservableObject {
 
     func beginFileDrop(_ pasteboard: NSPasteboard) {
         guard canAcceptFileDrop(pasteboard) else { return }
-        choosingFileDropDestination = NotchFileToolsService.shared.mediaDropContent(for: pasteboard) != nil
+        dropUninstallsApp = NotchAppDropSupport.droppedApp(
+            in: pasteboard, uninstallerAvailable: AppFeature.uninstaller.isAvailable) != nil
+        choosingFileDropDestination = dropUninstallsApp
+            || NotchFileToolsService.shared.mediaDropContent(for: pasteboard) != nil
         targetsMediaDrop = false
         open(.files, takeFocus: false)
     }
@@ -2328,14 +2333,30 @@ final class NotchService: ObservableObject {
         let targeted = choosingFileDropDestination
             && NotchFileToolsSupport.mediaDropArea(in: expandedGeometry, size: surfaceSize).contains(point)
         if targetsMediaDrop != targeted { targetsMediaDrop = targeted }
-        return !targeted || NotchFileToolsService.shared.canAcceptMediaDrop
+        return !targeted || dropUninstallsApp || NotchFileToolsService.shared.canAcceptMediaDrop
     }
 
     func endFileDrop() {
         let changed = choosingFileDropDestination
         if changed { choosingFileDropDestination = false }
         if targetsMediaDrop { targetsMediaDrop = false }
+        if dropUninstallsApp { dropUninstallsApp = false }
         if changed, acceptsUserInteraction { refreshPresentation() }
+    }
+
+    /// Uninstalls an app dropped on the island once the drag has finished,
+    /// so the confirmation never blocks the drag session.
+    func startQuickUninstall(_ app: URL) {
+        collapse()
+        DispatchQueue.main.async {
+            if QuickUninstall.isEnabled {
+                QuickUninstall.shared.start(appURL: app)
+            } else if AppUninstaller.shared.select(appURL: app) {
+                SettingsRouter.shared.request(FeatureSettingsDestination(.uninstaller),
+                                              targetFeature: nil, sidebarFeature: nil)
+                (NSApp.delegate as? AppDelegate)?.openSettingsWindow()
+            }
+        }
     }
 
     func keepFileInteractionOpen(_ active: Bool) {
@@ -2347,6 +2368,14 @@ final class NotchService: ObservableObject {
         defer { endFileDrop() }
         guard canAcceptFileDrop(pasteboard) else { return false }
         let optimize = choosingFileDropDestination && targetsMediaDrop
+        if optimize, dropUninstallsApp,
+           let app = NotchAppDropSupport.droppedApp(in: pasteboard,
+                                                    uninstallerAvailable: AppFeature.uninstaller.isAvailable) {
+            heldDrag = false
+            dragPlaceholder = false
+            startQuickUninstall(app)
+            return true
+        }
         let accepted = optimize
             ? NotchFileToolsService.shared.openMediaDrop(pasteboard)
             : ShelfService.shared.acceptDrop(pasteboard: pasteboard)

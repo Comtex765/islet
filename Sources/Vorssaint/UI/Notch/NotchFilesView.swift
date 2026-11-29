@@ -22,7 +22,7 @@ struct NotchFilesView: View {
 
     /// Dragging media over the island asks where it goes.
     private var choosesDropDestination: Bool {
-        service.choosingFileDropDestination && AppFeature.mediaTools.isAvailable
+        service.choosingFileDropDestination && (service.dropUninstallsApp || AppFeature.mediaTools.isAvailable)
     }
 
     private var presentedMediaSession: NotchMediaSession? {
@@ -44,8 +44,13 @@ struct NotchFilesView: View {
                 HStack(spacing: NotchFileToolsSupport.dropSpacing) {
                     dropDestination(FeatureStrings.notch(l10n.language).files, symbol: "tray.and.arrow.down",
                                     selected: !service.targetsMediaDrop)
-                    dropDestination(text.optimizeMedia, symbol: "wand.and.stars", selected: service.targetsMediaDrop,
-                                    available: archives.canAcceptMediaDrop)
+                    if service.dropUninstallsApp {
+                        dropDestination(QuickUninstallStrings.localized(l10n.language).dropTitle,
+                                        symbol: "trash", selected: service.targetsMediaDrop)
+                    } else {
+                        dropDestination(text.optimizeMedia, symbol: "wand.and.stars", selected: service.targetsMediaDrop,
+                                        available: archives.canAcceptMediaDrop)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let session = presentedMediaSession {

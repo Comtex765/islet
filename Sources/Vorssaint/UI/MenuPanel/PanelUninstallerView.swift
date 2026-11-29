@@ -127,7 +127,7 @@ struct PanelUninstallerView: View {
             showingAppPicker = false
         } onSelect: { url in
             showingAppPicker = false
-            uninstaller.select(appURL: url)
+            if QuickUninstall.isEnabled { QuickUninstall.shared.start(appURL: url) } else { uninstaller.select(appURL: url) }
         } loadApps: { UninstallerSupport.offeredApplications() }
         .panelCard()
     }
@@ -445,7 +445,7 @@ struct PanelUninstallerView: View {
         guard let app = urls.first(where: { $0.pathExtension == "app" }) ?? urls.first else {
             return false
         }
-        return uninstaller.select(appURL: app)
+        return QuickUninstall.isEnabled ? QuickUninstall.shared.start(appURL: app) : uninstaller.select(appURL: app)
     }
 
     private func choose() {

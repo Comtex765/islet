@@ -346,6 +346,7 @@ enum DefaultsKey {
     static let panelUtilityUninstaller = "panelUtilityUninstaller"
     static let uninstallerCommandBarEnabled = "uninstallerCommandBarEnabled"
     static let uninstallerWatchesTrash = "uninstallerWatchesTrash"
+    static let uninstallerQuickMode = "uninstallerQuickMode" // pick or drop an app, confirm once, no checklist
     static let killProcessCommandBarEnabled = "killProcessCommandBarEnabled"
     static let killProcessGroupRelated = "killProcessGroupRelated"
     static let killProcessSortBy = "killProcessSortBy" // cpu | memory | name | pid
@@ -1654,6 +1655,7 @@ enum Defaults {
         DefaultsKey.panelUtilityUninstaller: true,
         DefaultsKey.uninstallerCommandBarEnabled: false,
         DefaultsKey.uninstallerWatchesTrash: false,
+        DefaultsKey.uninstallerQuickMode: true,
         DefaultsKey.killProcessCommandBarEnabled: true,
         DefaultsKey.killProcessGroupRelated: true,
         DefaultsKey.killProcessSortBy: "cpu",

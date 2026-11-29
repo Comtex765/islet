@@ -684,7 +684,10 @@ enum AppManagementFeatureTests {
             let pickerSource = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
             suite.expect(pickerSource.contains("UninstallerSupport.offeredApplications()"),
                    "\(path) offers only the apps the shared selection checks accept")
-            suite.expect(pickerSource.contains("return uninstaller.select(appURL: app)"),
+            // Quick uninstall returns the same refusal, so a refused drop still springs back.
+            suite.expect(pickerSource.contains("return uninstaller.select(appURL: app)")
+                         || (pickerSource.contains("QuickUninstall.shared.start(appURL:")
+                             && pickerSource.contains("uninstaller.select(appURL:")),
                    "\(path) springs a refused drop back instead of accepting it")
             suite.expect(pickerSource.contains("UninstallRefusalNote(refusal: refusal")
                    && pickerSource.contains("emptyNote: l10n.s.uninstallerPickerHiddenNote"),

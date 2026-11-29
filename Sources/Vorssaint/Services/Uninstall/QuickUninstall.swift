@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+import AppKit
+import Combine
+
+/// One-step uninstall: pick or drop an app, everything that surely belongs to
+/// it is chosen for you, one confirmation, done. Possible matches (same
+/// developer or a shared name) stay out unless you tick them in the
+/// confirmation, since they can belong to another app. Everything goes to the
+/// Trash, as in the full uninstaller.
+final class QuickUninstall {
+    static let shared = QuickUninstall()
+
+    private var observation: AnyCancellable?
+
+    private init() {}
+
+    /// Whether picking or dropping an app skips the checklist. On by default.
+    static var isEnabled: Bool {
+        UserDefaults.standard.object(forKey: DefaultsKey.uninstallerQuickMode) as? Bool ?? true
+    }
+
+    /// Starts a quick uninstall. Returns false when the app cannot be taken,
+    /// in which case the uninstaller shows why, as it always did.
+    @discardableResult
+    func start(appURL: URL) -> Bool {
+        let uninstaller = AppUninstaller.shared
+        guard AppFeature.uninstaller.isAvailable, !uninstaller.isRemoving else { return false }
+        if case .done = uninstaller.phase { uninstaller.reset() }
+        guard uninstaller.select(appURL: appURL) else {
+            if let refusal = uninstaller.refusal {
+                Self.showRefusal(refusal)
+            }
+            return false
+        }
+        observation?.cancel()
+        observation = uninstaller.$phase
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] phase in
+                switch phase {
+                case .results:
+                    self?.observation?.cancel()
+                    self?.observation = nil
+                    // Let the publisher finish before a modal alert spins the run loop.
+                    DispatchQueue.main.async { self?.confirm() }
+                case .empty:
+                    self?.observation?.cancel()
+                    self?.observation = nil
+                default:
+                    break
+                }
+            }
+        return true
+    }
+
+    private func confirm() {
+        let uninstaller = AppUninstaller.shared
+        guard uninstaller.phase == .results, let target = uninstaller.target else { return }
+        guard !uninstaller.homebrewCheckFailed else {
+            // Without knowing whether Homebrew owns it, the full view explains
+            // and offers a retry; quick mode does not guess.
+            QuickToolHUD.show(icon: "exclamationmark.circle",
+                              message: L10n.shared.s.uninstallerSelectionUnavailable)
+            return
+        }
+        let sure = uninstaller.items.filter { $0.confidence == .exact || $0.category == .app }
+        let possible = uninstaller.items.filter { !($0.confidence == .exact || $0.category == .app) }
+        let text = QuickUninstallStrings.localized(L10n.shared.language)
+
+        let alert = NSAlert()
+        alert.icon = target.icon
+        alert.messageText = String(format: text.titleFormat, target.name)
+        let size = ByteCountFormatter.string(fromByteCount: sure.reduce(0) { $0 + $1.size }, countStyle: .file)
+        alert.informativeText = String(format: text.summaryFormat, sure.filter { $0.category != .app }.count, size)
+            + (uninstaller.homebrewPackage != nil ? "\n" + text.homebrewNote : "")
+        alert.addButton(withTitle: text.remove)
+        alert.addButton(withTitle: L10n.shared.s.uninstallerCancel)
+        alert.buttons.first?.hasDestructiveAction = true
+        if !possible.isEmpty {
+            alert.showsSuppressionButton = true
+            let possibleSize = ByteCountFormatter.string(
+                fromByteCount: possible.reduce(0) { $0 + $1.size }, countStyle: .file)
+            alert.suppressionButton?.title = String(format: text.possibleFormat, possible.count, possibleSize)
+            alert.suppressionButton?.state = .off
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else {
+            uninstaller.reset()
+            return
+        }
+        let includePossible = alert.suppressionButton?.state == .on
+        let chosen = Set((includePossible ? uninstaller.items : sure).map(\.id))
+        for item in uninstaller.items {
+            uninstaller.setInclude(chosen.contains(item.id), for: item.id)
+        }
+        watchForCompletion(name: target.name)
+        if let confirmation = uninstaller.homebrewRemovalConfirmation {
+            uninstaller.removeSelectedWithHomebrew(confirmation: confirmation)
+        } else {
+            uninstaller.removeSelected()
+        }
+    }
+
+    private func watchForCompletion(name: String) {
+        observation?.cancel()
+        observation = AppUninstaller.shared.$phase
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] phase in
+                guard case let .done(freed, failed) = phase else { return }
+                self?.observation?.cancel()
+                self?.observation = nil
+                let text = QuickUninstallStrings.localized(L10n.shared.language)
+                let size = ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)
+                if failed.isEmpty {
+                    QuickToolHUD.show(icon: "checkmark.circle",
+                                      message: String(format: text.doneFormat, name, size))
+                    AppUninstaller.shared.reset()
+                } else {
+                    QuickToolHUD.show(icon: "exclamationmark.triangle",
+                                      message: String(format: text.partialFormat, name, failed.count),
+                                      showsFullMessage: true)
+                }
+            }
+    }
+
+    private static func showRefusal(_ refusal: UninstallerSupport.RefusedApp) {
+        let alert = NSAlert()
+        alert.messageText = refusal.name
+        alert.informativeText = refusal.message(L10n.shared.s)
+        alert.alertStyle = .warning
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+        AppUninstaller.shared.clearRefusal()
+    }
+}
