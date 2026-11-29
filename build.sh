@@ -465,6 +465,8 @@ if (( TEST )); then
         Sources/Vorssaint/UI/NonModalAlert.swift
         Sources/Vorssaint/Services/Clipboard/ClipboardHistorySupport.swift
         Sources/Vorssaint/Services/Clipboard/ClipboardPreviewSupport.swift
+        Sources/Vorssaint/Services/Finder/ArchiveExtractor.swift
+        Sources/Vorssaint/Core/ArchiveExtractorStrings.swift
         Sources/Vorssaint/Core/ColorValue.swift
         Sources/Vorssaint/Services/Clipboard/ClipboardAutoClearSupport.swift
         Sources/Vorssaint/Services/AutoQuit/AutoQuitSupport.swift

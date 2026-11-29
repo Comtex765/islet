@@ -132,8 +132,9 @@ final class NotchService: ObservableObject {
     weak var directMediaDropWorkspace: MediaWorkspaceSelection?
     @Published private(set) var choosingFileDropDestination = false
     @Published private(set) var targetsMediaDrop = false
-    /// The drag carries one app, so the second destination uninstalls it.
-    @Published private(set) var dropUninstallsApp = false
+    /// What the second drop destination does: uninstall one app or extract
+    /// RAR archives. Nil leaves that slot to media optimization.
+    @Published private(set) var dropSecondary: NotchDropSecondary?
     @Published private(set) var selectedMetric: MetricDetailKind?
     @Published private(set) var captureControls: ScreenCaptureSelectionOptions?
     @Published private(set) var captureControlsCollapsed = false
@@ -2320,9 +2321,9 @@ final class NotchService: ObservableObject {
 
     func beginFileDrop(_ pasteboard: NSPasteboard) {
         guard canAcceptFileDrop(pasteboard) else { return }
-        dropUninstallsApp = NotchAppDropSupport.droppedApp(
-            in: pasteboard, uninstallerAvailable: AppFeature.uninstaller.isAvailable) != nil
-        choosingFileDropDestination = dropUninstallsApp
+        dropSecondary = NotchAppDropSupport.secondary(
+            for: pasteboard, uninstallerAvailable: AppFeature.uninstaller.isAvailable)
+        choosingFileDropDestination = dropSecondary != nil
             || NotchFileToolsService.shared.mediaDropContent(for: pasteboard) != nil
         targetsMediaDrop = false
         open(.files, takeFocus: false)
@@ -2333,14 +2334,14 @@ final class NotchService: ObservableObject {
         let targeted = choosingFileDropDestination
             && NotchFileToolsSupport.mediaDropArea(in: expandedGeometry, size: surfaceSize).contains(point)
         if targetsMediaDrop != targeted { targetsMediaDrop = targeted }
-        return !targeted || dropUninstallsApp || NotchFileToolsService.shared.canAcceptMediaDrop
+        return !targeted || dropSecondary != nil || NotchFileToolsService.shared.canAcceptMediaDrop
     }
 
     func endFileDrop() {
         let changed = choosingFileDropDestination
         if changed { choosingFileDropDestination = false }
         if targetsMediaDrop { targetsMediaDrop = false }
-        if dropUninstallsApp { dropUninstallsApp = false }
+        if dropSecondary != nil { dropSecondary = nil }
         if changed, acceptsUserInteraction { refreshPresentation() }
     }
 
@@ -2359,6 +2360,12 @@ final class NotchService: ObservableObject {
         }
     }
 
+    /// Extracts RAR archives dropped on the island beside themselves.
+    func startExtraction(_ archives: [URL]) {
+        collapse()
+        DispatchQueue.main.async { ArchiveExtractor.extractShowingResult(archives) }
+    }
+
     func keepFileInteractionOpen(_ active: Bool) {
         fileInteractionActive = active
         hover(false)
@@ -2368,12 +2375,20 @@ final class NotchService: ObservableObject {
         defer { endFileDrop() }
         guard canAcceptFileDrop(pasteboard) else { return false }
         let optimize = choosingFileDropDestination && targetsMediaDrop
-        if optimize, dropUninstallsApp,
+        if optimize, dropSecondary == .uninstall,
            let app = NotchAppDropSupport.droppedApp(in: pasteboard,
                                                     uninstallerAvailable: AppFeature.uninstaller.isAvailable) {
             heldDrag = false
             dragPlaceholder = false
             startQuickUninstall(app)
+            return true
+        }
+        if optimize, dropSecondary == .extract {
+            let archives = NotchAppDropSupport.droppedArchives(in: pasteboard)
+            guard !archives.isEmpty else { return false }
+            heldDrag = false
+            dragPlaceholder = false
+            startExtraction(archives)
             return true
         }
         let accepted = optimize

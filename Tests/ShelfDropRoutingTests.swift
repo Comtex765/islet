@@ -65,9 +65,11 @@ enum ShelfDropRoutingContract {
         var targetsMediaDrop = false
         var pinned = false
         var holdsForDroppedFiles = false
-        var dropUninstallsApp = false
+        var dropSecondary: NotchDropSecondary?
         var uninstalledApps: [URL] = []
+        var extractedArchives: [URL] = []
         func startQuickUninstall(_ app: URL) { uninstalledApps.append(app) }
+        func startExtraction(_ archives: [URL]) { extractedArchives += archives }
         var geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 32, cameraWidth: 180)
         var expandedGeometry: NotchGeometry { geometry }
         var surfaceSize: CGSize { geometry.expandedSize(module: .files) }
@@ -113,7 +115,7 @@ enum ShelfDropRoutingTests {
             board.clearContents()
             board.writeObjects([app as NSURL])
             notch.beginFileDrop(board)
-            suite.expect(notch.choosingFileDropDestination && notch.dropUninstallsApp,
+            suite.expect(notch.choosingFileDropDestination && notch.dropSecondary == .uninstall,
                          "a single app drag offers the Uninstall destination")
             let area = NotchFileToolsSupport.mediaDropArea(in: notch.geometry, size: notch.surfaceSize)
             suite.expect(notch.updateFileDrop(at: CGPoint(x: uninstall ? area.midX : 40, y: area.midY)),
@@ -122,21 +124,44 @@ enum ShelfDropRoutingTests {
             suite.expect(notch.uninstalledApps == (uninstall ? [app] : [])
                          && Context.ShelfService.shared.ordinaryAccepts == (uninstall ? 0 : 1),
                          "Uninstall starts the quick uninstall; the Shelf side shelves the app as before")
-            suite.expect(!notch.dropUninstallsApp, "the drop ends its destination choice")
+            suite.expect(notch.dropSecondary == nil, "the drop ends its destination choice")
         }
         Context.AppFeature.uninstaller.isAvailable = false
         let notch = Context.Notch()
         board.clearContents()
         board.writeObjects([app as NSURL])
         notch.beginFileDrop(board)
-        suite.expect(!notch.dropUninstallsApp, "without the uninstaller an app drag only offers the Shelf")
+        suite.expect(notch.dropSecondary == nil, "without the uninstaller an app drag only offers the Shelf")
         notch.endFileDrop()
         Context.AppFeature.uninstaller.isAvailable = true
         board.clearContents()
         board.writeObjects([app as NSURL, URL(fileURLWithPath: "/Applications/Other.app") as NSURL])
         notch.beginFileDrop(board)
-        suite.expect(!notch.dropUninstallsApp, "several apps at once are never uninstalled from a drop")
+        suite.expect(notch.dropSecondary == nil, "several apps at once are never uninstalled from a drop")
         notch.endFileDrop()
+
+        let archives = [URL(fileURLWithPath: "/tmp/a.rar"), URL(fileURLWithPath: "/tmp/b.RAR")]
+        for extract in [false, true] {
+            Context.ShelfService.shared = Context.ShelfService()
+            let notch = Context.Notch()
+            board.clearContents()
+            board.writeObjects(archives.map { $0 as NSURL })
+            notch.beginFileDrop(board)
+            suite.expect(notch.choosingFileDropDestination && notch.dropSecondary == .extract,
+                         "RAR archives offer the Extract destination")
+            let area = NotchFileToolsSupport.mediaDropArea(in: notch.geometry, size: notch.surfaceSize)
+            _ = notch.updateFileDrop(at: CGPoint(x: extract ? area.midX : 40, y: area.midY))
+            suite.expect(notch.accept(board)
+                         && notch.extractedArchives == (extract ? archives : [])
+                         && Context.ShelfService.shared.ordinaryAccepts == (extract ? 0 : 1),
+                         "Extract unpacks every dropped archive; the Shelf side shelves them as before")
+        }
+        board.clearContents()
+        board.writeObjects([archives[0] as NSURL, URL(fileURLWithPath: "/tmp/c.zip") as NSURL])
+        let mixed = Context.Notch()
+        mixed.beginFileDrop(board)
+        suite.expect(mixed.dropSecondary == nil, "a drag mixing RAR with other files only offers the Shelf")
+        mixed.endFileDrop()
     }
 
     static func run(_ suite: TestSuite) {
