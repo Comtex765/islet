@@ -1662,6 +1662,8 @@ enum Defaults {
         DefaultsKey.uninstallerCommandBarEnabled: false,
         DefaultsKey.uninstallerWatchesTrash: false,
         DefaultsKey.uninstallerQuickMode: true,
+        DefaultsKey.personalRemovedFeatures: "",
+        DefaultsKey.notchMusicShortcuts: "clipboard,files,mixer,calendar",
         DefaultsKey.killProcessCommandBarEnabled: true,
         DefaultsKey.killProcessGroupRelated: true,
         DefaultsKey.killProcessSortBy: "cpu",

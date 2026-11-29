@@ -210,7 +210,8 @@ enum NotchPageTop: Equatable {
 extension NotchModule {
     var pageTop: NotchPageTop {
         switch self {
-        case .music: return .wrapsCamera
+        // The personal build keeps the whole top row for the island's buttons.
+        case .music: return NotchMusicShortcutSupport.isEnabled ? .row : .wrapsCamera
         case .system: return .none
         default: return .row
         }
@@ -276,8 +277,9 @@ enum NotchLayout {
     static let toolPanelMaximumHeight: CGFloat = 470
     /// The row of page shortcuts under the music player, in the personal build.
     static let musicShortcutsRowHeight: CGFloat = 30
+    static let musicShortcutsSpacing: CGFloat = 6
     static var musicShortcutsRoom: CGFloat {
-        NotchMusicShortcutSupport.isEnabled ? rowSpacing + musicShortcutsRowHeight : 0
+        NotchMusicShortcutSupport.isEnabled ? musicShortcutsSpacing + musicShortcutsRowHeight : 0
     }
 
     static let shoulder: CGFloat = 14
@@ -349,13 +351,14 @@ enum NotchLayout {
     /// The song's title and artist, a line each.
     static let musicTitleHeight: CGFloat = 38
     static let musicTimelineHeight: CGFloat = 14
-    static let musicTransportHeight: CGFloat = 44
+    /// The personal build packs the player tighter around its shortcuts.
+    static var musicTransportHeight: CGFloat { NotchMusicShortcutSupport.isEnabled ? 36 : 44 }
     /// From the cover to the timeline, or to the buttons with nothing playing.
     static let musicHeadSpacing: CGFloat = 14
     /// Below a camera the title clears it by this much.
     static let musicCameraClearance: CGFloat = 6
     /// Below the buttons, as much room as the timeline keeps above them.
-    static let musicBottomRoom: CGFloat = 8
+    static var musicBottomRoom: CGFloat { NotchMusicShortcutSupport.isEnabled ? 0 : 8 }
     /// Lyrics or the queue shorter than this give the player's place to the list.
     static let musicMinimumExtraHeight: CGFloat = 88
     /// The ruler and its clock read at the player's width.
@@ -2722,7 +2725,9 @@ struct NotchGeometry: Equatable {
     var musicExtrasHeight: CGFloat { layout == .custom ? min(216, contentBudget) : 216 }
     /// The camera's row the player starts with, which its cover tucks into;
     /// none where the island has no room beside a camera.
-    var musicBandHeight: CGFloat { headerCameraGap > 0 ? headerRowHeight : 0 }
+    var musicBandHeight: CGFloat {
+        headerCameraGap > 0 && !NotchMusicShortcutSupport.isEnabled ? headerRowHeight : 0
+    }
     /// The player's height at rest. The island keeps this room for it, and
     /// the page holds it there while lyrics or the queue grow the island.
     var musicPlayerHeight: CGFloat { NotchLayout.musicPlayerHeight(band: musicBandHeight) }

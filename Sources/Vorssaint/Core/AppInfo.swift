@@ -25,6 +25,12 @@ enum AppInfo {
         (Bundle.main.bundleIdentifier ?? "").hasSuffix(".dev")
     }
 
+    /// The personal build never takes the official app's updates, which
+    /// would replace it with the upstream app.
+    static var isPersonalBuild: Bool {
+        (Bundle.main.bundleIdentifier ?? "").hasSuffix(".personal")
+    }
+
     /// True when the current version is a pre-release (e.g. 3.3.4-beta.1 or 3.3.4-rc.1).
     static var isBeta: Bool {
         if isDeveloperBuild && UserDefaults.standard.bool(forKey: DefaultsKey.simulateBetaUI) {

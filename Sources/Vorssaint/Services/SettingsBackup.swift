@@ -14,13 +14,20 @@ enum SettingsBackup {
     @discardableResult
     static func runExportPanel() -> Bool? {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Vorssaint Settings.plist"
+        // A dated name keeps several backups apart and says when each was made.
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        panel.nameFieldStringValue = "Vorssaint Settings \(formatter.string(from: Date())).plist"
+        panel.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
         panel.allowedContentTypes = [.propertyList]
         panel.canCreateDirectories = true
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         ScratchpadService.shared.prepareForSettingsBackup()
-        return write(to: url)
+        let saved = write(to: url)
+        if saved { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        return saved
     }
 
     /// Writes the backup file; false when it could not be saved.
