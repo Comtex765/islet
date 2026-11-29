@@ -286,6 +286,9 @@ final class NotchNotificationService: ObservableObject {
     /// Where a window cannot be moved, the original is closed instead after
     /// a short grace for its sound.
     private func closeNative(_ id: UUID) {
+        // The personal build keeps every notification in Notification
+        // Center: an original that cannot be moved aside stays on screen.
+        guard !NotchHomeSupport.isEnabled else { return }
         guard monitoring, NotchNotificationSupport.dismissesNative(),
               items.contains(where: { $0.id == id }) else { return }
         let requested = generation

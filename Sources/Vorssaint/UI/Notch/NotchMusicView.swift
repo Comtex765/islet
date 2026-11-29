@@ -868,7 +868,7 @@ struct NotchMusicShortcuts: View {
                     .foregroundStyle(.white.opacity(0.85))
                     .frame(maxWidth: .infinity)
                     .frame(height: NotchLayout.musicShortcutsRowHeight)
-                    .background(.white.opacity(0.08), in: Capsule())
+                    .modifier(NotchControlSurface(cornerRadius: NotchLayout.musicShortcutsRowHeight / 2))
                     .contentShape(Capsule())
                 }
                 .buttonStyle(NotchButtonStyle(cornerRadius: 15, lifts: false))

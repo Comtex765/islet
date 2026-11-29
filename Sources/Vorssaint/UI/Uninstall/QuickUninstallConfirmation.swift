@@ -103,7 +103,7 @@ enum QuickUninstallConfirmation {
                         Label(removeTitle, systemImage: "trash")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .modifier(GlassButton(prominent: true))
                     .tint(.red)
                     .controlSize(.extraLarge)
                     .keyboardShortcut(.defaultAction)
@@ -112,6 +112,7 @@ enum QuickUninstallConfirmation {
                     } label: {
                         Text(cancelTitle).frame(maxWidth: .infinity)
                     }
+                    .modifier(GlassButton(prominent: false))
                     .controlSize(.extraLarge)
                     .keyboardShortcut(.cancelAction)
                 }
@@ -119,11 +120,39 @@ enum QuickUninstallConfirmation {
             }
             .padding(26)
             .frame(width: 340)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(.white.opacity(0.12), lineWidth: 1)
-            }
+            .modifier(GlassCard())
         }
+    }
+}
+
+/// Native Liquid Glass on macOS 26, the regular material before it.
+private struct GlassCard: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+#if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content.background(.regularMaterial, in: shape)
+        }
+#else
+        content.background(.regularMaterial, in: shape)
+#endif
+    }
+}
+
+private struct GlassButton: ViewModifier {
+    let prominent: Bool
+
+    func body(content: Content) -> some View {
+#if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            if prominent { content.buttonStyle(.glassProminent) } else { content.buttonStyle(.glass) }
+        } else {
+            if prominent { content.buttonStyle(.borderedProminent) } else { content.buttonStyle(.bordered) }
+        }
+#else
+        if prominent { content.buttonStyle(.borderedProminent) } else { content.buttonStyle(.bordered) }
+#endif
     }
 }

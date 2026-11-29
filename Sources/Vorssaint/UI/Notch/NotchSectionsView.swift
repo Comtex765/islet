@@ -133,10 +133,7 @@ struct NotchSectionsView: View {
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity)
             .frame(height: NotchLayout.sectionTileHeight)
-            .background(.white.opacity(0.045), in: shape)
-            .overlay {
-                shape.strokeBorder(.white.opacity(contrast == .increased ? 0.4 : 0.04), lineWidth: 1)
-            }
+            .modifier(NotchControlSurface(cornerRadius: 16))
             .contentShape(shape)
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 16, lifts: false))

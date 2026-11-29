@@ -109,7 +109,7 @@ struct AppPickerView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 40)
-        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .modifier(NotchControlSurface(cornerRadius: 20, interactive: false))
         .onAppear { DispatchQueue.main.async { searchFocused = true } }
     }
 

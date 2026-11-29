@@ -2145,6 +2145,7 @@ struct UtilityActionButton: View {
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.utilityTileStyle) private var tileStyle
+    @Environment(\.notchPresentation) private var inIsland
 
     var body: some View {
         Group {
@@ -2298,8 +2299,7 @@ struct UtilityActionButton: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
-            .background(PanelRowHighlight(isVisible: hovering))
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .modifier(UtilityTileSurface(inIsland: inIsland, hovering: hovering))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -3402,5 +3402,29 @@ extension EnvironmentValues {
     var utilityTileStyle: Bool {
         get { self[UtilityTileStyleKey.self] }
         set { self[UtilityTileStyleKey.self] = newValue }
+    }
+}
+
+/// The island's own Liquid Glass control surface for a utility tile, and the
+/// system glass elsewhere on macOS 26.
+private struct UtilityTileSurface: ViewModifier {
+    let inIsland: Bool
+    let hovering: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        if inIsland {
+            content.modifier(NotchControlSurface(cornerRadius: 14, selected: hovering))
+        } else {
+#if compiler(>=6.2)
+            if #available(macOS 26, *) {
+                content.glassEffect(.regular.interactive(), in: shape)
+            } else {
+                content.background(Color.primary.opacity(hovering ? 0.08 : 0.05), in: shape)
+            }
+#else
+            content.background(Color.primary.opacity(hovering ? 0.08 : 0.05), in: shape)
+#endif
+        }
     }
 }
