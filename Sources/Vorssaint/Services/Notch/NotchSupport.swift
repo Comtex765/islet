@@ -2600,7 +2600,10 @@ struct NotchGeometry: Equatable {
         return compact
     }
     var musicStrip: CGSize {
-        let preferred = min(max(layout == .spacious ? 520 : 440, cameraWidth + 88, minimumCompactWidth), screen.width - 24)
+        // The personal build keeps the closed player to its cover and its bars,
+        // one narrow wing each side, so it covers as little of the menus as it can.
+        let natural = NotchHomeSupport.isEnabled ? cameraWidth + 2 * 42 : (layout == .spacious ? 520 : 440)
+        let preferred = min(max(natural, cameraWidth + 88, minimumCompactWidth), screen.width - 24)
         let measuredRoom = compactSideRoom ?? 0
         let room = measuredRoom.isFinite ? max(0, measuredRoom).rounded(.down) : 0
         let wings = min(max(0, preferred - cameraWidth), room * 2)

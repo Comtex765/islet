@@ -180,6 +180,7 @@ final class NotchNotificationService: ObservableObject {
         for item in live {
             if let identifier = sources[item.content.app] ?? nil { sourceApplications[item.id] = identifier }
         }
+        NotchNotificationDiagnostics.noteMissingIcons(live.filter { appIcons[$0.content.app] == nil })
         let liveIDs = Set(live.map(\.id))
         shownIDs.formIntersection(liveIDs)
         closingIDs.formIntersection(liveIDs)

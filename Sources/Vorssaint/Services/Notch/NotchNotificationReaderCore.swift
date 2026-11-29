@@ -416,7 +416,12 @@ final class NotchNotificationReaderCore<Access: NotchNotificationAccess> {
         let sourceLabels = imageLabels.filter { label in
             !messageText.contains { $0.compare(label, options: .caseInsensitive) == .orderedSame }
         }
-        guard usable, let source = sourceApplicationName(sourceLabels) else { return usable ? content : nil }
+        // Last, the banner's own description, which names its app on iPhone
+        // notifications whose header and icon carry no name.
+        guard usable, let source = sourceApplicationName(sourceLabels)
+                ?? string(root, "AXAttributedDescription").flatMap({ sourceApplicationName([$0]) })
+                ?? string(root, "AXDescription").flatMap({ sourceApplicationName([$0]) })
+        else { return usable ? content : nil }
         return NotchNotificationContent(app: source, title: content.title, subtitle: content.subtitle, body: content.body)
     }
 

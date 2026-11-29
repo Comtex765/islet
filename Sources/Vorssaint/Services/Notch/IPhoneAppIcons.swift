@@ -26,21 +26,44 @@ enum IPhoneAppIcons {
         lock.withLock { paths = found; icons = [:] }
     }
 
-    /// The first label that names an iPhone app.
+    /// The first label that names an iPhone app, exactly or as a whole word
+    /// within it ("LinkedIn, iPhone", "LINKEDIN"). Returns the app's name.
     static func matchingName(_ labels: [String]) -> String? {
         let known = lock.withLock { paths }
-        return labels.first { known[key($0)] != nil }
+        for label in labels {
+            if let match = resolve(label, in: known) { return match }
+        }
+        return nil
     }
 
     static func icon(named name: String) -> NSImage? {
         lock.lock()
-        if let cached = icons[key(name)] { lock.unlock(); return cached }
-        let path = paths[key(name)]
+        let known = paths
         lock.unlock()
-        guard let path else { return nil }
+        guard let match = resolve(name, in: known) else { return nil }
+        let matchKey = key(match)
+        if let cached = lock.withLock({ icons[matchKey] }) { return cached }
+        guard let path = known[matchKey] else { return nil }
         let image = NSWorkspace.shared.icon(forFile: path)
-        lock.withLock { icons[key(name)] = image }
+        lock.withLock { icons[matchKey] = image }
         return image
+    }
+
+    /// The known name a label stands for: itself, or the longest known name
+    /// found in it as a whole word.
+    static func resolve(_ label: String, in known: [String: String]) -> String? {
+        let wanted = key(label)
+        guard !wanted.isEmpty else { return nil }
+        if known[wanted] != nil { return label.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let words = Set(wanted.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
+        let candidates = known.keys.filter { name in
+            guard name.count >= 3 else { return false }
+            let parts = name.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+            guard !parts.isEmpty else { return false }
+            // Every word of the app's name appears in the label, in order.
+            return parts.allSatisfy(words.contains) && wanted.contains(name)
+        }
+        return candidates.max { $0.count < $1.count }
     }
 
     private static func key(_ name: String) -> String {
@@ -94,5 +117,31 @@ enum IPhoneAppIcons {
         }
         flush()
         return result
+    }
+}
+
+/// Personal build: a local note of banners that reached the island without
+/// an icon (the app label and title only, never the message), so a missing
+/// icon can be traced. Kept in ~/Library/Logs/Vorssaint Personal.
+enum NotchNotificationDiagnostics {
+    private static var noted = Set<UUID>()
+
+    static func noteMissingIcons(_ items: [NotchSystemNotification]) {
+        guard NotchHomeSupport.isEnabled else { return }
+        let fresh = items.filter { noted.insert($0.id).inserted }
+        guard !fresh.isEmpty else { return }
+        let folder = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/Vorssaint Personal", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("notification-icons.log")
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        let lines = fresh.map { "\(stamp)\tapp=\"\($0.content.app)\"\ttitle=\"\($0.content.title.prefix(60))\"\n" }.joined()
+        if let handle = try? FileHandle(forWritingTo: file) {
+            handle.seekToEndOfFile()
+            handle.write(Data(lines.utf8))
+            try? handle.close()
+        } else {
+            try? Data(lines.utf8).write(to: file)
+        }
     }
 }

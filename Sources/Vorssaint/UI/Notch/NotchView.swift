@@ -398,7 +398,17 @@ struct NotchView: View {
 
     /// A page that lays out its leading side itself ends its row with the
     /// way to the sections, after its own controls, where they fit together.
+    /// On the player the left of the row holds only its queue and lyrics;
+    /// Explore and Keep open stay on the right.
+    private var musicKeepsButtonsRight: Bool {
+        NotchHomeSupport.isEnabled && service.selected == .music && !showsDetail && !service.showingSections
+    }
+
     @ViewBuilder private func trailingSections(_ band: NotchBand) -> some View {
+        if band.sectionsButton, musicKeepsButtonsRight {
+            NotchSectionsButton(action: service.toggleSections)
+            pinToggle
+        }
         if band.trailingSectionsButton { NotchSectionsButton(action: service.toggleSections) }
         if band.trailingSectionsButton, NotchHomeSupport.isEnabled, service.selected != NotchHomeSupport.home,
            service.modules.contains(NotchHomeSupport.home) {
@@ -450,7 +460,7 @@ struct NotchView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else if showsDetail {
             NotchBandBackButton(title: service.detailTitle, action: service.goBack)
-        } else if band.sectionsButton {
+        } else if band.sectionsButton, !musicKeepsButtonsRight {
             // Without the floating button, the sections stay one click away;
             // the row keeps it room before the page's own controls.
             NotchSectionsButton(action: service.toggleSections)
