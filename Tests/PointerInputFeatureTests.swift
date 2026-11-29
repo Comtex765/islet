@@ -1861,7 +1861,8 @@ enum PointerInputFeatureTests {
         suite.expect(Defaults.registeredDefaults[DefaultsKey.panelControlMouseButtonShortcuts] as? Bool == true,
                "the mouse button shortcuts panel row ships visible like its siblings")
         suite.expect(AppFeature.mouseButtonShortcuts.enabledKeys == [DefaultsKey.mouseButtonShortcutsEnabled,
-                                                              DefaultsKey.mouseSpacesGestureEnabled]
+                                                              DefaultsKey.mouseSpacesGestureEnabled,
+                                                              DefaultsKey.mouseModifierClicksEnabled]
                 && AppFeature.mouseButtonShortcuts.permissions == [.accessibility]
                 && AppFeature.mouseButtonShortcuts.group == .mouseKeyboard,
                "the hub knows the feature's switch, permission and group")

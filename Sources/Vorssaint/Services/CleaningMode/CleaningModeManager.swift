@@ -120,6 +120,7 @@ final class CleaningModeManager: ObservableObject {
         // posted below this lock's keyboard tap) nor open the wheel over
         // the cleaning overlay.
         MouseButtonShortcutService.shared.suspend()
+        MouseModifierClickService.shared.suspend()
         RadialMenuService.shared.suspend()
         unlock.reset()
         unlockProgress = 0
@@ -202,6 +203,7 @@ final class CleaningModeManager: ObservableObject {
         MiddleClickService.shared.syncWithPreferences()
         MouseNavigationService.shared.syncWithPreferences()
         MouseButtonShortcutService.shared.syncWithPreferences()
+        MouseModifierClickService.shared.syncWithPreferences()
         RadialMenuService.shared.syncWithPreferences()
     }
 

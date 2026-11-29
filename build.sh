@@ -501,6 +501,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/WindowServerSupport.swift
         Sources/Vorssaint/Services/WindowMaximizerSupport.swift
         Sources/Vorssaint/Core/MouseButtonStrings.swift
+        Sources/Vorssaint/Core/MouseModifierClickStrings.swift
         Sources/Vorssaint/Core/MouseClickDebounceStrings.swift
         Sources/Vorssaint/Core/MouseExceptionStrings.swift
         Sources/Vorssaint/Core/ClipboardIgnoredAppsStrings.swift

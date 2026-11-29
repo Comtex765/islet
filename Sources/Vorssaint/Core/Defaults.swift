@@ -60,6 +60,7 @@ enum DefaultsKey {
     static let scrollHorizontalModifier = "scrollHorizontalModifier"
     static let pinchZoomEnabled = "pinchZoomEnabled"
     static let pinchZoomModifier = "pinchZoomModifier"
+    static let pinchZoomSecondModifier = "pinchZoomSecondModifier" // optional second key that also zooms
     static let focusFollowsMouseEnabled = "focusFollowsMouseEnabled"
     static let focusFollowsMouseDelay = "focusFollowsMouseDelayMilliseconds"
     static let focusFollowsMouseRaise = "focusFollowsMouseRaise"
@@ -78,6 +79,10 @@ enum DefaultsKey {
     static let mouseNavigationEnabled = "mouseNavigationEnabled" // side buttons trigger Back and Forward
     static let mouseButtonShortcutsEnabled = "mouseButtonShortcutsEnabled" // extra buttons press a key combination (issue #282)
     static let mouseButtonShortcuts = "mouseButtonShortcuts" // [button number: GlobalShortcut storage value]
+    static let mouseModifierClicksEnabled = "mouseModifierClicksEnabled" // modifier + right/middle click opens a system view
+    static let mouseModifierClickModifier = "mouseModifierClickModifier" // ScrollHorizontalModifier raw value
+    static let mouseModifierClickRight = "mouseModifierClickRight"       // MouseModifierClickAction raw value
+    static let mouseModifierClickMiddle = "mouseModifierClickMiddle"     // MouseModifierClickAction raw value
     static let mouseSpacesGestureEnabled = "mouseSpacesGestureEnabled" // hold a button and drag to switch Spaces (issue #1012)
     static let mouseSpacesGestureButton = "mouseSpacesGestureButton"   // button number, 0 while none is chosen
     static let mouseSpacesGestureFollowsDrag = "mouseSpacesGestureFollowsDrag" // the Space moves with the hand, the way natural scrolling does
@@ -1291,6 +1296,7 @@ enum Defaults {
         DefaultsKey.scrollHorizontalModifier: ScrollHorizontalModifier.shift.rawValue,
         DefaultsKey.pinchZoomEnabled: false,
         DefaultsKey.pinchZoomModifier: ScrollZoomModifier.control.rawValue,
+        DefaultsKey.pinchZoomSecondModifier: ScrollZoomModifier.none.rawValue,
         DefaultsKey.focusFollowsMouseEnabled: false,
         DefaultsKey.focusFollowsMouseDelay: FocusFollowsMouseSupport.defaultDelayMilliseconds,
         DefaultsKey.focusFollowsMouseRaise: true,
@@ -1308,6 +1314,10 @@ enum Defaults {
         DefaultsKey.mouseNavigationEnabled: false,
         DefaultsKey.mouseButtonShortcutsEnabled: false,
         DefaultsKey.mouseButtonShortcuts: [String: String](),
+        DefaultsKey.mouseModifierClicksEnabled: false,
+        DefaultsKey.mouseModifierClickModifier: ScrollHorizontalModifier.command.rawValue,
+        DefaultsKey.mouseModifierClickRight: "apps", // MouseModifierClickAction.apps
+        DefaultsKey.mouseModifierClickMiddle: "missionControl", // MouseModifierClickAction.missionControl
         DefaultsKey.mouseSpacesGestureEnabled: false,
         DefaultsKey.mouseSpacesGestureButton: 0,
         DefaultsKey.mouseSpacesGestureFollowsDrag: false,

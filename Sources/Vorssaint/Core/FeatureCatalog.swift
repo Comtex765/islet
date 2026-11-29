@@ -269,7 +269,8 @@ extension AppFeature {
         case .mouseAcceleration: return [DefaultsKey.mouseAccelerationDisabled]
         case .mouseNavigation: return [DefaultsKey.mouseNavigationEnabled]
         case .mouseButtonShortcuts: return [DefaultsKey.mouseButtonShortcutsEnabled,
-                                            DefaultsKey.mouseSpacesGestureEnabled]
+                                            DefaultsKey.mouseSpacesGestureEnabled,
+                                            DefaultsKey.mouseModifierClicksEnabled]
         case .middleClick: return [DefaultsKey.middleClickEnabled]
         case .keyboardDebounce: return [DefaultsKey.keyboardDebounceEnabled]
         case .quitWindowProtection:

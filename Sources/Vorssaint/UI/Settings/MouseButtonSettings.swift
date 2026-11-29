@@ -109,6 +109,8 @@ struct MouseButtonShortcutsSection: View {
                 }
                 .padding(.leading, settingsRowTextInset)
             }
+            Divider()
+            MouseModifierClicksRows()
             // One exception list for one tap: the service checks these apps
             // before both the shortcut and the drag branch, so the list must
             // be reachable while either switch keeps that check deciding.
@@ -371,5 +373,73 @@ struct MouseButtonShortcutsSection: View {
         UserDefaults.standard.set(MouseButtonShortcutSupport.encode(mappings),
                                   forKey: DefaultsKey.mouseButtonShortcuts)
         MouseButtonShortcutService.shared.syncWithPreferences()
+    }
+}
+
+/// Modifier + right or middle click opens Apps, Mission Control or the app's
+/// windows, replacing LinearMouse's button mappings.
+struct MouseModifierClicksRows: View {
+    @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var permissions = Permissions.shared
+    @AppStorage(DefaultsKey.mouseModifierClicksEnabled) private var enabled = false
+    @AppStorage(DefaultsKey.mouseButtonShortcutsEnabled) private var shortcutsEnabled = false
+    @AppStorage(DefaultsKey.mouseSpacesGestureEnabled) private var spacesEnabled = false
+    @AppStorage(DefaultsKey.mouseModifierClickModifier) private var modifier = ScrollHorizontalModifier.command.rawValue
+    @AppStorage(DefaultsKey.mouseModifierClickRight) private var right = MouseModifierClickAction.apps.rawValue
+    @AppStorage(DefaultsKey.mouseModifierClickMiddle) private var middle = MouseModifierClickAction.missionControl.rawValue
+
+    private var text: MouseModifierClickStrings { MouseModifierClickStrings.localized(l10n.language) }
+
+    var body: some View {
+        SettingsRow(symbol: "command", title: text.title, caption: text.caption) {
+            Toggle(text.title, isOn: $enabled)
+                .labelsHidden()
+                .onChange(of: enabled) { _, on in
+                    MouseModifierClickService.shared.syncWithPreferences()
+                    if on, !permissions.accessibility { permissions.requestAccessibility() }
+                }
+        }
+        if enabled {
+            VStack(alignment: .leading, spacing: 10) {
+                row(text.keyLabel) {
+                    Picker("", selection: $modifier) {
+                        Text("⌘ Command").tag(ScrollHorizontalModifier.command.rawValue)
+                        Text("⌃ Control").tag(ScrollHorizontalModifier.control.rawValue)
+                        Text("⌥ Option").tag(ScrollHorizontalModifier.option.rawValue)
+                        Text("⇧ Shift").tag(ScrollHorizontalModifier.shift.rawValue)
+                    }
+                }
+                row(text.rightClick) { actionPicker($right) }
+                row(text.middleClick) { actionPicker($middle) }
+            }
+            .padding(.leading, settingsRowTextInset)
+            .onChange(of: modifier) { _, _ in MouseModifierClickService.shared.syncWithPreferences() }
+            .onChange(of: right) { _, _ in MouseModifierClickService.shared.syncWithPreferences() }
+            .onChange(of: middle) { _, _ in MouseModifierClickService.shared.syncWithPreferences() }
+            // The card shows the shared exception list while its other
+            // switches are on; this tap reads the same list.
+            if !shortcutsEnabled && !spacesEnabled {
+                MouseExceptionsList(scope: .buttonShortcuts)
+            }
+        }
+    }
+
+    private func row<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 16) {
+            Text(title).frame(width: 140, alignment: .leading)
+            content()
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .frame(maxWidth: 240, alignment: .leading)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func actionPicker(_ selection: Binding<String>) -> some View {
+        Picker("", selection: selection) {
+            ForEach(MouseModifierClickAction.allCases) { action in
+                Label(action.title(l10n.language), systemImage: action.symbol).tag(action.rawValue)
+            }
+        }
     }
 }

@@ -151,6 +151,7 @@ enum SelfUninstall {
         let mouseAccelerationRestored = MouseAccelerationService.shared.stop()
         MouseNavigationService.shared.suspend()
         MouseButtonShortcutService.shared.suspend()
+        MouseModifierClickService.shared.suspend()
         WindowMaximizer.shared.stop()
         WindowLayoutService.shared.suspend()
         PointerDisplayService.shared.suspend()

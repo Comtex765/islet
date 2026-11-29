@@ -49,9 +49,11 @@ struct ScrollZoomAction {
 
 struct ScrollZoomPreferences: Equatable {
     let pinchZoom: ScrollHorizontalModifier?
+    /// A second key that zooms the same way, so both ⌘ and ⌃ can zoom.
+    let pinchZoomSecond: ScrollHorizontalModifier?
 
     var isEnabled: Bool {
-        pinchZoom != nil
+        pinchZoom != nil || pinchZoomSecond != nil
     }
 
     init(isAvailable: Bool, boolFor: (String) -> Bool, stringFor: (String) -> String?) {
@@ -59,13 +61,16 @@ struct ScrollZoomPreferences: Equatable {
             isAvailable && boolFor(enabled) ? ScrollZoomModifier(storageValue: stringFor(key)).modifier : nil
         }
         pinchZoom = modifier(DefaultsKey.pinchZoomEnabled, DefaultsKey.pinchZoomModifier)
+        let second = modifier(DefaultsKey.pinchZoomEnabled, DefaultsKey.pinchZoomSecondModifier)
+        pinchZoomSecond = second == pinchZoom ? nil : second
     }
 
     func action(for event: CGEvent) -> ScrollZoomAction? {
-        guard let modifier = pinchZoom else { return nil }
-        for axis in [ScrollWheelAxis.vertical, .horizontal] {
-            if let delta = ScrollWheelSupport.zoomDelta(event, modifier: modifier, axis: axis) {
-                return ScrollZoomAction(axis: axis, modifier: modifier, delta: delta)
+        for modifier in [pinchZoom, pinchZoomSecond].compactMap({ $0 }) {
+            for axis in [ScrollWheelAxis.vertical, .horizontal] {
+                if let delta = ScrollWheelSupport.zoomDelta(event, modifier: modifier, axis: axis) {
+                    return ScrollZoomAction(axis: axis, modifier: modifier, delta: delta)
+                }
             }
         }
         return nil

@@ -21,6 +21,7 @@ struct MouseSettings: View {
         ScrollHorizontalModifier.shift
     @AppStorage(DefaultsKey.pinchZoomEnabled) private var pinchZoomEnabled = false
     @AppStorage(DefaultsKey.pinchZoomModifier) private var pinchZoomModifier = ScrollZoomModifier.control.rawValue
+    @AppStorage(DefaultsKey.pinchZoomSecondModifier) private var pinchZoomSecondModifier = ScrollZoomModifier.none.rawValue
     @AppStorage(DefaultsKey.focusFollowsMouseEnabled) private var focusFollowsMouseEnabled = false
     @AppStorage(DefaultsKey.focusFollowsMouseRaise) private var focusFollowsMouseRaise = true
     @AppStorage(DefaultsKey.focusFollowsMouseWaitForStop) private var focusFollowsMouseWaitForStop = true
@@ -246,6 +247,7 @@ struct MouseSettings: View {
         SettingsCard(title: l10n.s.zoomSection) {
             scrollZoomControl(l10n.s.pinchZoom, enabled: $pinchZoomEnabled,
                               modifier: $pinchZoomModifier)
+            secondZoomKeyControl
             Text(l10n.s.zoomControlNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -298,6 +300,32 @@ struct MouseSettings: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
+        }
+    }
+
+    /// A second key for the same zoom, so ⌘ and ⌃ can both zoom.
+    private var secondZoomKeyControl: some View {
+        let modifierStrings = FeatureStrings.quitProtection(l10n.language)
+        let title = l10n.language == .es ? "Otra tecla para el zoom" : "Another zoom key"
+        let selection = Binding(get: { ScrollZoomModifier(storageValue: pinchZoomSecondModifier) },
+                                set: { pinchZoomSecondModifier = $0.rawValue })
+        return HStack(spacing: 16) {
+            Text(title)
+                .frame(width: 180, alignment: .leading)
+            Picker("", selection: selection) {
+                Text(l10n.s.shortcutNone).tag(ScrollZoomModifier.none)
+                Text("⌥ \(modifierStrings.optionKey)").tag(ScrollZoomModifier.option)
+                Text("⌃ \(modifierStrings.controlKey)").tag(ScrollZoomModifier.control)
+                Text("⌘ \(l10n.s.scrollHorizontalCommandKey)").tag(ScrollZoomModifier.command)
+            }
+            .pickerStyle(.menu)
+            .frame(maxWidth: .infinity)
+            .disabled(!pinchZoomEnabled)
+            .accessibilityLabel(title)
+            .onChange(of: pinchZoomSecondModifier) { _, _ in
+                ScrollInverter.shared.syncWithPreferences()
+            }
+            Spacer().frame(width: 52)
         }
     }
 
