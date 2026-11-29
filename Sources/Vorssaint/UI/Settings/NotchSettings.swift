@@ -740,6 +740,9 @@ struct NotchSettings: View {
             SettingsCard(title: editor.privacy) {
                 switchRow("camera.viewfinder", text.showInCaptures, isOn: $showInCaptures)
             }
+            if NotchMusicShortcutSupport.isEnabled {
+                NotchMusicShortcutsCard()
+            }
         }
     }
 

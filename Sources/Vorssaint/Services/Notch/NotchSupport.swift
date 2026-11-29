@@ -2761,7 +2761,8 @@ struct NotchGeometry: Equatable {
         if panel, !detail, let detailHeight {
             // The app panel fits its section, down to a floor that keeps the
             // tab row, a couple of rows and the footer.
-            contentHeight = min(pageBudget, max(NotchLayout.appPanelMinimumHeight, detailHeight))
+            contentHeight = min(pageBudget, max(NotchHomeSupport.isEnabled ? 110 : NotchLayout.appPanelMinimumHeight,
+                                                detailHeight))
         } else if detail, !panel, let detailHeight {
             contentHeight = min(pageBudget, max(0, detailHeight) + 4)
         } else if detail || panel {
@@ -3269,7 +3270,30 @@ enum NotchMusicShortcutSupport {
     static let isEnabled = false
     #endif
 
-    static let destinations: [NotchModule] = [.clipboard, .files, .mixer, .calendar]
+    static let defaultDestinations: [NotchModule] = [.clipboard, .files, .mixer, .calendar]
+    static let maximumCount = 5
+    /// Pages that can be shortcuts: every section but the player itself.
+    static var choices: [NotchModule] { NotchModule.allCases.filter { $0 != .music && $0 != .controls } }
+
+    /// The chosen pages, in their order, as saved in Settings.
+    static func destinations(in defaults: UserDefaults = .standard) -> [NotchModule] {
+        guard let saved = defaults.string(forKey: DefaultsKey.notchMusicShortcuts) else { return defaultDestinations }
+        var seen = Set<NotchModule>()
+        return saved.split(separator: ",").compactMap { NotchModule(rawValue: String($0)) }
+            .filter { seen.insert($0).inserted }
+            .prefix(maximumCount).map { $0 }
+    }
+
+    static func save(_ modules: [NotchModule], in defaults: UserDefaults = .standard) {
+        defaults.set(modules.prefix(maximumCount).map(\.rawValue).joined(separator: ","),
+                     forKey: DefaultsKey.notchMusicShortcuts)
+    }
+
+    /// A short name for the row: the mixer is just "Mixer" there.
+    static func shortTitle(_ module: NotchModule, language: AppLanguage) -> String {
+        if module == .mixer { return language == .es ? "Mezclador" : "Mixer" }
+        return module.title(language)
+    }
 }
 
 /// Personal build: the island's own row carries Home and Keep open, so no

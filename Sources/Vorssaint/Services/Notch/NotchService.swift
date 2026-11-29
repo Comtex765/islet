@@ -966,6 +966,10 @@ final class NotchService: ObservableObject {
     }
     /// A detail's title, the app panel's, or the island's own with no sections.
     var detailTitle: String {
+        // Back from a tool opened in Explore leads to Explore, and says so.
+        if showingAppPanel, appPanelFromExplore, NotchExploreSupport.isEnabled {
+            return FeatureStrings.notch(L10n.shared.language).sectionsTitle
+        }
         if showingAppPanel { return "Vorssaint" }
         let language = L10n.shared.language
         guard let metric = selectedMetric else { return FeatureStrings.notch(language).title }
@@ -1805,7 +1809,7 @@ final class NotchService: ObservableObject {
     }
 
     var filteredSections: [NotchModule] {
-        NotchSupport.filteredModules(modules, query: sectionQuery) { module in
+        NotchSupport.filteredModules(modules.filter { !NotchExploreSupport.hidesModule($0) }, query: sectionQuery) { module in
             let language = L10n.shared.language
             let music = module == .music ? FeatureStrings.notch(language).music : ""
             return [module.title(language), module.rawValue, music].joined(separator: " ")
@@ -1817,13 +1821,24 @@ final class NotchService: ObservableObject {
     /// covers (sound, the system readings, controls) are left out.
     static let explorePanelSections: [PanelSectionID] = [.utilities, .brightness, .toggles, .keepAwake, .wallpaper]
 
-    var filteredPanelTiles: [PanelSectionID] {
+    var filteredPanelTiles: [NotchExploreExtra] {
         let query = sectionQuery.trimmingCharacters(in: .whitespaces).lowercased()
-        return Self.explorePanelSections.filter { section in
-            guard PanelLayout.isVisibleInPanel(section) else { return false }
-            guard !query.isEmpty else { return true }
-            return section.title(L10n.shared.s).lowercased().contains(query)
-                || section.rawValue.lowercased().contains(query)
+        let all: [NotchExploreExtra] = NotchExploreSupport.isEnabled
+            ? NotchExploreSupport.extras()
+            : Self.explorePanelSections.filter(PanelLayout.isVisibleInPanel).map { .panel($0) }
+        guard !query.isEmpty else { return all }
+        return all.filter { NotchExploreSupport.title($0, language: L10n.shared.language).lowercased().contains(query) }
+    }
+
+    /// Opens an Explore tile that is not one of the island's pages.
+    func openExploreExtra(_ extra: NotchExploreExtra) {
+        switch extra {
+        case .panel(let section): openPanelSection(section)
+        case .utility(let id):
+            open(.controls, appPanel: true)
+            MenuPanelFocus.shared.showAlone(.utilities, utility: id)
+            appPanelFromExplore = true
+        case .settings: openSettings()
         }
     }
 
@@ -1842,7 +1857,8 @@ final class NotchService: ObservableObject {
     func openPanelSection(_ section: PanelSectionID) {
         MenuPanelFocus.shared.showNormalPanel()
         open(.controls, appPanel: true)
-        MenuPanelFocus.shared.focus(section)
+        if NotchExploreSupport.isEnabled { MenuPanelFocus.shared.showAlone(section) }
+        else { MenuPanelFocus.shared.focus(section) }
         appPanelFromExplore = true
     }
 

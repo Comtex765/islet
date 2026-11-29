@@ -16,7 +16,7 @@ struct NotchSectionsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var text: NotchStrings { FeatureStrings.notch(l10n.language) }
     private var sections: [NotchModule] { service.filteredSections }
-    private var panelTiles: [PanelSectionID] { service.filteredPanelTiles }
+    private var panelTiles: [NotchExploreExtra] { service.filteredPanelTiles }
     private var tileCount: Int { sections.count + panelTiles.count }
     private static let pitch = NotchLayout.sectionTileHeight + NotchLayout.sectionSpacing
 
@@ -105,16 +105,21 @@ struct NotchSectionsView: View {
         }
     }
 
-    /// A menu panel section, opened in the island; Back comes here again.
-    private func panelTile(_ section: PanelSectionID) -> some View {
+    /// A tool or panel section, opened in the island; Back comes here again.
+    private func panelTile(_ extra: NotchExploreExtra) -> some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return Button { service.openPanelSection(section) } label: {
+        let title = NotchExploreSupport.title(extra, language: l10n.language)
+        return Button { service.openExploreExtra(extra) } label: {
             VStack(spacing: 6) {
-                Image(systemName: section.symbolName)
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .frame(width: 25, height: 25)
-                Text(section.title(l10n.s))
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(NotchExploreSupport.tint(extra).gradient)
+                    .frame(width: 30, height: 30)
+                    .overlay {
+                        Image(systemName: NotchExploreSupport.symbol(extra))
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                Text(title)
                     .font(.system(size: 11, weight: .medium))
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
@@ -135,7 +140,7 @@ struct NotchSectionsView: View {
             .contentShape(shape)
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 16, lifts: false))
-        .accessibilityLabel(section.title(l10n.s))
+        .accessibilityLabel(title)
     }
 
     private func tile(_ module: NotchModule, visible: Bool) -> some View {

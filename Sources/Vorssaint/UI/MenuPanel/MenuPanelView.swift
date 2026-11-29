@@ -27,6 +27,11 @@ final class MenuPanelFocus: ObservableObject {
     @Published private(set) var activeMetric: MetricDetailKind?
     @Published private(set) var isSwitchingMetricAnchor = false
     @Published private(set) var popoverIsVisible = false
+    /// The island opened one tool from Explore: the panel shows it alone,
+    /// without its tabs or footer, and Back returns to Explore.
+    @Published private(set) var showsToolAlone = false
+    /// A utility Explore asked the Utilities section to open.
+    @Published var pendingUtility: String?
     private var serial = 0
 
     private init() {}
@@ -34,7 +39,15 @@ final class MenuPanelFocus: ObservableObject {
     func showNormalPanel() {
         serial += 1
         activeMetric = nil
+        showsToolAlone = false
         request = MenuPanelFocusRequest(target: .normal, serial: serial)
+    }
+
+    /// Shows one section, or one utility inside Utilities, on its own.
+    func showAlone(_ section: PanelSectionID, utility: String? = nil) {
+        pendingUtility = utility
+        focus(section)
+        showsToolAlone = true
     }
 
     func focus(_ section: PanelSectionID) {
@@ -183,12 +196,16 @@ struct MenuPanelView: View {
     /// host already supplies the title and material; one native scroll view
     /// keeps long sections usable without nesting two scroll regions.
     private func embeddedPanel(size: CGSize) -> some View {
-        VStack(spacing: 8) {
-            Group {
-                if let selectedMetric { metricNavigationHeader(selectedMetric) }
-                else { sectionNavigation }
+        let alone = panelFocus.showsToolAlone && selectedMetric == nil
+        let chrome: CGFloat = alone ? 0 : 84
+        return VStack(spacing: 8) {
+            if !alone {
+                Group {
+                    if let selectedMetric { metricNavigationHeader(selectedMetric) }
+                    else { sectionNavigation }
+                }
+                .frame(height: 34)
             }
-            .frame(height: 34)
             OverlayScrollView(measuredHeight: $navigableContentHeight) {
                 Group {
                     if let selectedMetric { MetricDetailView(kind: selectedMetric) }
@@ -198,14 +215,14 @@ struct MenuPanelView: View {
                 .environment(\.notchPresentation, true)
                 .environment(\.colorScheme, .dark)
             }
-            .frame(width: size.width, height: max(0, size.height - 84))
-            footer
+            .frame(width: size.width, height: max(0, size.height - chrome))
+            if !alone { footer }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
         // The island sizes itself to the section, so a short one leaves no gap.
         .onChange(of: navigableContentHeight, initial: true) { _, height in
             guard selectedMetric == nil, height > 0 else { return }
-            NotchService.shared.updateAppPanelHeight(height + 84)
+            NotchService.shared.updateAppPanelHeight(height + chrome)
         }
     }
 
@@ -626,6 +643,7 @@ struct UtilitiesSection: View {
     @ObservedObject private var recorder = ScreenRecorderService.shared
     @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var clipboardEnabled = false
     @AppStorage(DefaultsKey.panelUtilityOrder) private var utilityOrderRaw = ""
+    @ObservedObject private var launch = MenuPanelFocus.shared
     @State private var draggingItem: UtilityPanelItem?
     var collapsible = true
     var startCleaning: () -> Void
@@ -708,11 +726,29 @@ struct UtilitiesSection: View {
         .onChange(of: hostedSettingsPage, initial: true) { _, page in
             PanelInteractionState.shared.hostedSettingsPage = page
         }
+        // Explore opens a utility straight away.
+        .onChange(of: launch.pendingUtility, initial: true) { _, utility in
+            guard let utility else { return }
+            launch.pendingUtility = nil
+            openUtility(utility)
+        }
         .onDisappear {
             // Another section, or a metric, replacing this one takes the
             // tool off screen with it; a closed panel does not, and keeps it.
             PanelInteractionState.shared.viewKeepsPopoverOpen = false
             PanelInteractionState.shared.hostedSettingsPage = nil
+        }
+    }
+
+    private func openUtility(_ id: String) {
+        switch id {
+        case "uninstaller": showUninstaller = true
+        case "cleaner": showCleanerPanel = true
+        case "homebrew": showHomebrewPanel = true
+        case "appUpdates": showAppUpdatesPanel = true
+        case "cleanURL": showURLCleaner = true
+        case "portManager": showPortManagerPanel = true
+        default: break
         }
     }
 

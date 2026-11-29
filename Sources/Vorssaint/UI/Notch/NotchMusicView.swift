@@ -181,7 +181,9 @@ struct NotchMusicView: View {
                     }
                 }
             } accessory: {
-                EmptyView()
+                if NotchMusicShortcutSupport.isEnabled, AppFeature.mixer.isAvailable {
+                    NotchMusicOutputButton(compact: true)
+                }
             } corner: {
                 sectionsButton
             }
@@ -280,7 +282,8 @@ struct NotchMusicView: View {
             Color.clear.frame(width: slot).overlay { leading() }
             middle(slot).frame(width: slot * 3)
             Color.clear.frame(width: slot).overlay {
-                if AppFeature.mixer.isAvailable { NotchMusicOutputButton() }
+                // The personal build keeps the output beside the song instead.
+                if AppFeature.mixer.isAvailable, !NotchMusicShortcutSupport.isEnabled { NotchMusicOutputButton() }
             }
         }
         .frame(height: NotchLayout.musicTransportHeight)
@@ -318,8 +321,13 @@ struct NotchMusicView: View {
                 }
                 // Quiet beside the song, as the timeline's times are. The
                 // bars rest flat while paused, so the title keeps its width.
-                NotchLiveEqualizerBars(isPlaying: playback.isPlaying, bars: 4, barWidth: 2.5, height: 15,
-                                       tint: .white.opacity(0.5))
+                if NotchMusicShortcutSupport.isEnabled {
+                    // Where the song's bars were: the output it plays to.
+                    if AppFeature.mixer.isAvailable { NotchMusicOutputButton(compact: true) }
+                } else {
+                    NotchLiveEqualizerBars(isPlaying: playback.isPlaying, bars: 4, barWidth: 2.5, height: 15,
+                                           tint: .white.opacity(0.5))
+                }
                 if band.besideCamera { sectionsButton }
             } corner: {
                 extraButtons
@@ -464,6 +472,7 @@ private enum NotchPlayerApps {
 /// The output the island plays to, at the end of the player's row as on a
 /// phone's island: its glyph opens the list of outputs, and the mixer.
 private struct NotchMusicOutputButton: View {
+    var compact = false
     @ObservedObject private var notch = NotchService.shared
     @ObservedObject private var mixer = AppVolumeMixer.shared
     @ObservedObject private var l10n = L10n.shared
@@ -486,9 +495,9 @@ private struct NotchMusicOutputButton: View {
     var body: some View {
         NotchMenuButton(title: l10n.s.mixerSystemOutputTitle, items: items, cornerRadius: 22) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.55))
-                .frame(width: 44, height: 44)
+                .font(.system(size: compact ? 14 : 16, weight: .semibold))
+                .foregroundStyle(.white.opacity(compact ? 0.7 : 0.55))
+                .frame(width: compact ? 28 : 44, height: compact ? 28 : 44)
                 .contentShape(Circle())
         }
         .help(mixer.outputSwitchError ?? deviceName)
@@ -846,12 +855,12 @@ struct NotchMusicShortcuts: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(NotchMusicShortcutSupport.destinations.filter { notch.modules.contains($0) }, id: \.self) { module in
+            ForEach(NotchMusicShortcutSupport.destinations().filter { notch.modules.contains($0) }, id: \.self) { module in
                 Button { notch.select(module) } label: {
                     HStack(spacing: 5) {
                         Image(systemName: module.symbol)
                             .font(.system(size: 11, weight: .semibold))
-                        Text(module.title(l10n.language))
+                        Text(NotchMusicShortcutSupport.shortTitle(module, language: l10n.language))
                             .font(.system(size: 11, weight: .medium))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
