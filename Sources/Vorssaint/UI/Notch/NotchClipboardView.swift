@@ -395,8 +395,9 @@ struct NotchClipboardView: View {
             .help(permissions.accessibility ? text.clickRowShortcut : text.copy)
             if active {
                 HStack(spacing: 2) {
-                    if entry.kind == .image, AppFeature.screenshot.isAvailable {
-                        NotchIconButton(symbol: "pencil", title: text.edit) { history.editImage(entry) }
+                    if entry.kind == .image {
+                        NotchIconButton(symbol: ClipboardPreviewSupport.symbol,
+                                        title: ClipboardPreviewSupport.title(l10n.language)) { history.openImageInPreview(entry) }
                     }
                     NotchIconButton(symbol: copiedID == entry.id ? "checkmark" : "doc.on.doc",
                                     title: copiedID == entry.id ? text.copied : text.copy) { copy(entry) }
@@ -457,8 +458,9 @@ struct NotchClipboardView: View {
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
                 }
-                if entry.kind == .image, AppFeature.screenshot.isAvailable {
-                    NotchIconButton(symbol: "pencil", title: text.edit) { history.editImage(entry) }
+                if entry.kind == .image {
+                    NotchIconButton(symbol: ClipboardPreviewSupport.symbol,
+                                    title: ClipboardPreviewSupport.title(l10n.language)) { history.openImageInPreview(entry) }
                 }
                 NotchIconButton(symbol: copiedID == entry.id ? "checkmark" : "doc.on.doc",
                                 title: copiedID == entry.id ? text.copied : text.copy) { copy(entry) }
@@ -480,6 +482,9 @@ struct NotchClipboardView: View {
             Button(l10n.s.menuPaste) { paste(entry) }
         }
         Button(text.copy) { copy(entry) }
+        if entry.kind == .image {
+            Button(ClipboardPreviewSupport.title(l10n.language)) { history.openImageInPreview(entry) }
+        }
         Divider()
         Button(entry.isPinned ? text.unpin : text.pin) { history.togglePin(entry) }
         Button(text.moveUp) { move(entry, .up) }

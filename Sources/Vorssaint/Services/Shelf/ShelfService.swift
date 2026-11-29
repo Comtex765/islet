@@ -123,7 +123,10 @@ final class ShelfService: ObservableObject {
             // Emptying the shelf (removing or dragging out the last item) always
             // dismisses the docked shelf; only an explicit open holds an empty
             // one, and that never runs through here.
-            if items.isEmpty { dockedForcedOpen = false }
+            if items.isEmpty {
+                dockedForcedOpen = false
+                if !oldValue.isEmpty { NotchService.shared.releaseDroppedFilesHold(collapsing: false) }
+            }
             scheduleDockedSync()
         }
     }
@@ -1483,6 +1486,10 @@ final class ShelfService: ObservableObject {
         let draggedIDs = finishInternalDrag(dropAccepted: dropAccepted)
         endInteraction()
         guard !draggedIDs.isEmpty else { return }
+        // Files dropped onto the island kept it pinned for this move; once
+        // one leaves for its destination the island closes on its own.
+        let releasesDropHold = fromNotch && dropAccepted && notch.holdsForDroppedFiles
+        defer { if releasesDropHold { notch.releaseDroppedFilesHold(collapsing: true) } }
 
         let defaults = UserDefaults.standard
         let removableIDs = ShelfInteractionSupport.removableAfterDrag(draggedIDs, protectedIDs: protectedIDs)

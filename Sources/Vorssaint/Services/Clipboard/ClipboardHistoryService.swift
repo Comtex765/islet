@@ -652,24 +652,24 @@ final class ClipboardHistoryService: ObservableObject {
         }
     }
 
-    func editImage(_ entry: ClipboardHistoryEntry) {
-        guard entry.kind == .image, AppFeature.screenshot.isAvailable,
+    /// Opens a copied image in Preview. The stored history file is copied to a
+    /// temporary folder first, so editing it in Preview never touches history.
+    func openImageInPreview(_ entry: ClipboardHistoryEntry) {
+        guard entry.kind == .image, let name = entry.imageFile, !name.isEmpty,
+              (name as NSString).lastPathComponent == name,
               let directory = ClipboardImageStore.directory else { return }
+        let source = directory.appendingPathComponent(name)
         DispatchQueue.global(qos: .userInitiated).async {
-            let capture = autoreleasepool {
-                ClipboardHistoryImageSupport.editorImage(for: entry, directory: directory)
-                    .flatMap { ScreenshotService.imageCapture(from: $0) }
-            }
+            let copy = ClipboardPreviewSupport.temporaryCopy(of: source, created: entry.copiedAt)
             DispatchQueue.main.async {
-                guard AppFeature.screenshot.isAvailable else { return }
-                guard let capture else {
+                guard let copy else {
                     NSSound.beep()
                     return
                 }
                 self.hideHistoryWindow()
                 (NSApp.delegate as? AppDelegate)?.closePopover()
                 NotchService.shared.perform {
-                    ScreenshotService.shared.openEditor(with: capture)
+                    ClipboardPreviewSupport.openInPreview(copy)
                 }
             }
         }

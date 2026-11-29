@@ -275,15 +275,15 @@ struct PanelClipboardView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
                 .help(entry.isPinned ? text.unpin : text.pin)
-                if entry.kind == .image, AppFeature.screenshot.isAvailable {
-                    Button { history.editImage(entry) } label: {
-                        Image(systemName: "pencil")
+                if entry.kind == .image {
+                    Button { history.openImageInPreview(entry) } label: {
+                        Image(systemName: ClipboardPreviewSupport.symbol)
                             .font(.system(size: 10, weight: .bold))
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
-                    .help(text.edit)
-                    .accessibilityLabel(text.edit)
+                    .help(ClipboardPreviewSupport.title(L10n.shared.language))
+                    .accessibilityLabel(ClipboardPreviewSupport.title(L10n.shared.language))
                 }
                 Button {
                     // A copied recent entry moves to the top, so the second

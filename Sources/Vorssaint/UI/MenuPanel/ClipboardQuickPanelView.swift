@@ -663,16 +663,16 @@ private struct QuickEntryView: View, Equatable {
     private func entryTrailing(_ entry: ClipboardHistoryEntry, isHovered: Bool) -> some View {
         if isHovered {
             HStack(spacing: 4) {
-                if entry.kind == .image, AppFeature.screenshot.isAvailable {
-                    Button { history.editImage(entry) } label: {
-                        Image(systemName: "pencil")
+                if entry.kind == .image {
+                    Button { history.openImageInPreview(entry) } label: {
+                        Image(systemName: ClipboardPreviewSupport.symbol)
                             .font(.system(size: 10.5, weight: .semibold))
                             .frame(width: 24, height: 24)
                             .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
                     }
                     .buttonStyle(.plain)
-                    .help(text.edit)
-                    .accessibilityLabel(text.edit)
+                    .help(ClipboardPreviewSupport.title(L10n.shared.language))
+                    .accessibilityLabel(ClipboardPreviewSupport.title(L10n.shared.language))
                 }
                 Button {
                     history.copyOnlyQuickEntry(entry)

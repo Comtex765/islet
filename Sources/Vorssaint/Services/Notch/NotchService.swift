@@ -136,7 +136,12 @@ final class NotchService: ObservableObject {
     @Published private(set) var captureControls: ScreenCaptureSelectionOptions?
     @Published private(set) var captureControlsCollapsed = false
     @Published private(set) var captureSelectionInProgress = false
-    @Published var pinned = false
+    @Published var pinned = false {
+        // Unpinning by hand also ends the hold a file drop started.
+        didSet { if !pinned { holdsForDroppedFiles = false } }
+    }
+    /// Files dropped onto the island pin it until one is dragged back out.
+    private(set) var holdsForDroppedFiles = false
     @Published private(set) var selected: NotchModule = .controls
     @Published private(set) var showingAppPanel = false
     @Published private(set) var showingSections = false
@@ -1510,6 +1515,15 @@ final class NotchService: ObservableObject {
         if closesCommandBar { commandBarDidClose() }
     }
 
+    /// Ends the hold a file drop started. A file moved out of the island
+    /// closes it; an emptied Shelf only unpins it.
+    func releaseDroppedFilesHold(collapsing: Bool) {
+        guard holdsForDroppedFiles else { return }
+        holdsForDroppedFiles = false
+        pinned = false
+        if collapsing, expanded { collapse() }
+    }
+
     func collapse() {
         guard captureControls == nil, !heldDrag else { return }
         let closeCapture = detachCaptureIfClosingOnCollapse()
@@ -2341,6 +2355,10 @@ final class NotchService: ObservableObject {
             dragPlaceholder = false
             if !optimize { NotchFileToolsService.shared.hideMedia() }
             open(.files)
+            if !optimize {
+                pinned = true
+                holdsForDroppedFiles = true
+            }
             // A little hop for the file it watched come in, once the island rests again.
             reactMascot(.celebrate, patience: 30)
         }
