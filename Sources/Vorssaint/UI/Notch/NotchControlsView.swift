@@ -276,7 +276,7 @@ struct NotchLevelRow<Level: View>: View {
     }
 }
 
-private struct NotchBrightnessControls: View {
+struct NotchBrightnessControls: View {
     @ObservedObject private var service = BrightnessService.shared
     @ObservedObject private var l10n = L10n.shared
     private var displays: [BrightnessDisplay] { service.displays.filter { $0.isActive && $0.method != nil } }

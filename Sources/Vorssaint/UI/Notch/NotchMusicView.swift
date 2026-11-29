@@ -219,8 +219,16 @@ struct NotchMusicView: View {
 
     @ViewBuilder private var volumeRow: some View {
         if showsVolume {
-            NotchAudioControls()
-                .padding(.top, NotchLayout.rowSpacing)
+            // One page for everything: volume and brightness share the row,
+            // as the Controls page's levels did.
+            HStack(spacing: 16) {
+                NotchAudioControls()
+                if NotchMusicShortcutSupport.isEnabled, AppFeature.brightness.isAvailable,
+                   BrightnessService.shared.displays.contains(where: { $0.isActive && $0.method != nil }) {
+                    NotchBrightnessControls()
+                }
+            }
+            .padding(.top, NotchLayout.rowSpacing)
         }
     }
 
