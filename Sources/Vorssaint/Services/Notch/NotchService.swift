@@ -239,6 +239,8 @@ final class NotchService: ObservableObject {
     /// opened on, from the menu bar for instance, has nothing behind it and
     /// closes like the menu panel.
     private var detailHasPage = false
+    /// The app panel was opened from an Explore tile, so Back returns there.
+    private var appPanelFromExplore = false
     /// What a page shows over its own content, such as the mixer's options or
     /// the month grid, and how to close it; Escape closes it before the page.
     private var pageLayers: [NotchModule: () -> Void] = [:]
@@ -846,7 +848,7 @@ final class NotchService: ObservableObject {
 
     var expandedSize: CGSize {
         if showingSections {
-            return geometry.sectionPickerSize(count: filteredSections.count)
+            return geometry.sectionPickerSize(count: sectionTileCount)
         }
         let musicExtras = NotchLyricsSupport.isEnabled() || NotchQueueSupport.isEnabled()
         let launcher = QuickLauncherService.shared
@@ -1455,6 +1457,7 @@ final class NotchService: ObservableObject {
     func open(_ module: NotchModule? = nil, pinned: Bool = false, takeFocus: Bool = true,
               appPanel: Bool = false, metric: MetricDetailKind? = nil, feedback: Bool = true, sections: Bool = false) {
         guard NotchSupport.isEnabled(), !suspended else { return }
+        appPanelFromExplore = false
         // The capture controls cover the open page and hold collapsing off, so
         // an island opened now would wait behind them and open by itself once
         // they end. Like a click on the closed island, opening expands them.
@@ -1802,6 +1805,40 @@ final class NotchService: ObservableObject {
         }
     }
 
+    /// Menu panel sections Explore lists after the island's own pages, so the
+    /// whole app is reachable from one grid. Sections an island page already
+    /// covers (sound, the system readings, controls) are left out.
+    static let explorePanelSections: [PanelSectionID] = [.utilities, .brightness, .toggles, .keepAwake, .wallpaper]
+
+    var filteredPanelTiles: [PanelSectionID] {
+        let query = sectionQuery.trimmingCharacters(in: .whitespaces).lowercased()
+        return Self.explorePanelSections.filter { section in
+            guard PanelLayout.isVisibleInPanel(section) else { return false }
+            guard !query.isEmpty else { return true }
+            return section.title(L10n.shared.s).lowercased().contains(query)
+                || section.rawValue.lowercased().contains(query)
+        }
+    }
+
+    var sectionTileCount: Int { filteredSections.count + filteredPanelTiles.count }
+
+    /// Opens the island at Explore, the one grid with every page and tool.
+    func openExplore(toggle: Bool = false) {
+        if toggle, expanded, showingSections, !showingCommandBar { collapse(); return }
+        sectionQuery = ""
+        sectionRow = 0
+        highlightedSection = selected
+        open(sections: true)
+    }
+
+    /// Opens one menu panel section from its Explore tile; Back returns to Explore.
+    func openPanelSection(_ section: PanelSectionID) {
+        MenuPanelFocus.shared.showNormalPanel()
+        open(.controls, appPanel: true)
+        MenuPanelFocus.shared.focus(section)
+        appPanelFromExplore = true
+    }
+
     func searchSections(_ query: String) {
         guard sectionQuery != query else { return }
         mutatePresentation {
@@ -1825,7 +1862,7 @@ final class NotchService: ObservableObject {
     }
 
     private var sectionRowLimits: (rows: Int, visible: Int) {
-        let count = filteredSections.count
+        let count = sectionTileCount
         return (NotchSectionPaging.rows(count: count, columns: geometry.sectionColumns), geometry.sectionRows(count: count))
     }
 
@@ -2022,6 +2059,10 @@ final class NotchService: ObservableObject {
     }
 
     func goBack() {
+        if showingAppPanel, appPanelFromExplore {
+            openExplore()
+            return
+        }
         let changesPresentation = selectedMetric != nil || showingAppPanel
         mutatePresentation(transitionContent: changesPresentation ? .replace : .none) { selectedMetric = nil; showingAppPanel = false }
         syncVisibleConsumers()

@@ -525,7 +525,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     private func toggleMainPopover() {
         if NotchSupport.routesAppPanel(), NotchService.shared.acceptsSystemFeedback {
-            NotchService.shared.openAppPanel(toggle: true); return
+            // The menu bar icon opens Explore, the one grid with every page
+            // and tool, instead of a second, separate panel.
+            NotchService.shared.openExplore(toggle: true); return
         }
         if !popoverIsOpen {
             MenuPanelFocus.shared.showNormalPanel()

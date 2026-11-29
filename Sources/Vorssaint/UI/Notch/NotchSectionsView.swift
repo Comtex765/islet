@@ -16,6 +16,8 @@ struct NotchSectionsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var text: NotchStrings { FeatureStrings.notch(l10n.language) }
     private var sections: [NotchModule] { service.filteredSections }
+    private var panelTiles: [PanelSectionID] { service.filteredPanelTiles }
+    private var tileCount: Int { sections.count + panelTiles.count }
     private static let pitch = NotchLayout.sectionTileHeight + NotchLayout.sectionSpacing
 
     var body: some View {
@@ -24,9 +26,9 @@ struct NotchSectionsView: View {
         // took focus again with its text selected, so the next key replaced
         // the query.
         gallery
-        .accessibilityHidden(sections.isEmpty)
+        .accessibilityHidden(tileCount == 0)
         .overlay {
-            if sections.isEmpty {
+            if tileCount == 0 {
                 NotchEmptyView(symbol: "magnifyingglass", message: FeatureStrings.clipboard(l10n.language).noResults)
             }
         }
@@ -40,8 +42,8 @@ struct NotchSectionsView: View {
 
     private var gallery: some View {
         let columns = service.geometry.sectionColumns
-        let rows = NotchSectionPaging.rows(count: sections.count, columns: columns)
-        let visible = service.geometry.sectionRows(count: sections.count)
+        let rows = NotchSectionPaging.rows(count: tileCount, columns: columns)
+        let visible = service.geometry.sectionRows(count: tileCount)
         let positions = NotchSectionPaging.positions(rows: rows, visible: visible)
         let first = NotchSectionPaging.clamped(service.sectionRow, rows: rows, visible: visible)
         let shown = first..<(first + visible)
@@ -53,6 +55,8 @@ struct NotchSectionsView: View {
                             let index = row * columns + column
                             if index < sections.count {
                                 tile(sections[index], visible: shown.contains(row))
+                            } else if index < tileCount {
+                                panelTile(panelTiles[index - sections.count])
                             } else {
                                 Color.clear.frame(maxWidth: .infinity).frame(height: NotchLayout.sectionTileHeight)
                             }
@@ -99,6 +103,39 @@ struct NotchSectionsView: View {
         } else {
             Color.clear
         }
+    }
+
+    /// A menu panel section, opened in the island; Back comes here again.
+    private func panelTile(_ section: PanelSectionID) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return Button { service.openPanelSection(section) } label: {
+            VStack(spacing: 6) {
+                Image(systemName: section.symbolName)
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(width: 25, height: 25)
+                Text(section.title(l10n.s))
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .multilineTextAlignment(.center)
+                    .frame(height: 27)
+                Text(" ")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity)
+            .frame(height: NotchLayout.sectionTileHeight)
+            .background(.white.opacity(0.045), in: shape)
+            .overlay {
+                shape.strokeBorder(.white.opacity(contrast == .increased ? 0.4 : 0.04), lineWidth: 1)
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(NotchButtonStyle(cornerRadius: 16, lifts: false))
+        .accessibilityLabel(section.title(l10n.s))
     }
 
     private func tile(_ module: NotchModule, visible: Bool) -> some View {

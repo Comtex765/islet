@@ -2028,6 +2028,8 @@ def main():
           + declaration(notch, "    func resignPanelKey()")
           + declaration(notch, "    func toggleSections()")
           + declaration(notch, "    func goBack()")
+          + "var appPanelFromExplore = false\n"
+          + declaration(notch, "    func openExplore(")
           + declaration(notch, "    private func stepBack()").replace("private func", "func", 1)
           + declaration(notch, "    func setPageLayer(")
           + declaration(notch, "    func openAppPanel(")

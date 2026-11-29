@@ -83,7 +83,10 @@ struct NotchMusicView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Beside the camera the row holds the song's extras, across from the cover.
-        .notchBand(trailing: {
+        .notchBand(leading: {
+            // The pages most used while music plays, one click away.
+            if !preview { NotchMusicShortcuts() }
+        }, trailing: {
             if band.besideCamera, service.playback != nil { extraButtons }
         })
         .onAppear {
@@ -810,6 +813,22 @@ struct NotchMusicControlsView: View {
             NotchMusicTransport(playback: playback, compact: true)
         } else if idleOpens {
             NotchMusicIdleTransport(compact: true, openTitle: openTitle)
+        }
+    }
+}
+
+/// Quick ways out of the music page to the pages used alongside it.
+struct NotchMusicShortcuts: View {
+    @ObservedObject private var notch = NotchService.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    static let destinations: [NotchModule] = [.clipboard, .files, .mixer, .calendar]
+
+    var body: some View {
+        ForEach(Self.destinations.filter { notch.modules.contains($0) }, id: \.self) { module in
+            NotchIconButton(symbol: module.symbol, title: module.title(l10n.language)) {
+                notch.select(module)
+            }
         }
     }
 }

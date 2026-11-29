@@ -204,7 +204,7 @@ enum NotchKeyMonitorTests {
         let sectionsSource = ((try? String(contentsOfFile: "Sources/Vorssaint/UI/Notch/NotchSectionsView.swift",
                                            encoding: .utf8)) ?? "")
             .filter { !$0.isWhitespace }
-        suite.expect(sectionsSource.contains("gallery.accessibilityHidden(sections.isEmpty).overlay{ifsections.isEmpty{NotchEmptyView("),
+        suite.expect(sectionsSource.contains("gallery.accessibilityHidden(tileCount==0).overlay{iftileCount==0{NotchEmptyView("),
                      "Explore keeps its gallery mounted under No results, so typing a search keeps the query")
         // A top row that cannot wrap the camera takes a row below it, so a
         // custom island leaves the Tools rail fewer rows than the island
