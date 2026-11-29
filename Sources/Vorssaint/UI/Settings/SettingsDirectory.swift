@@ -393,6 +393,7 @@ enum SettingsDirectory {
                                        featureKeywords: [
                                         // The scrolling card shows while either of its features is on.
                                         (.scrollInverter, [s.invertMouseScroll, s.invertVerticalScroll,
+                                                           TrackpadInversionStrings.localized(language).title,
                                                            s.invertHorizontalScroll, s.scrollSection]),
                                         (.scrollHorizontal, [s.scrollHorizontalName,
                                                             s.scrollHorizontalModifierLabel, s.scrollSection]),

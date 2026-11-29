@@ -125,11 +125,15 @@ struct ScrollZoomGestureState {
 struct ScrollDirectionPreferences {
     let invertVertical: Bool
     let invertHorizontal: Bool
+    /// Trackpad scrolling turned the other way from the system's natural
+    /// setting, both axes, while swipes between Spaces and full-screen apps
+    /// (which are not scroll events) keep the system's direction.
+    let invertTrackpad: Bool
     let horizontalModifier: ScrollHorizontalModifier?
     let zoom: ScrollZoomPreferences
 
     var isEnabled: Bool {
-        invertVertical || invertHorizontal || horizontalModifier != nil || zoom.isEnabled
+        invertVertical || invertHorizontal || invertTrackpad || horizontalModifier != nil || zoom.isEnabled
     }
 
     init(isAvailable: (AppFeature) -> Bool,
@@ -137,6 +141,7 @@ struct ScrollDirectionPreferences {
          stringFor: (String) -> String?) {
         invertVertical = isAvailable(.scrollInverter) && boolFor(DefaultsKey.scrollInverterEnabled)
         invertHorizontal = isAvailable(.scrollInverter) && boolFor(DefaultsKey.scrollInverterHorizontalEnabled)
+        invertTrackpad = isAvailable(.scrollInverter) && boolFor(DefaultsKey.scrollInverterTrackpadEnabled)
         horizontalModifier = isAvailable(.scrollHorizontal) && boolFor(DefaultsKey.scrollHorizontalEnabled)
             ? ScrollHorizontalModifier(storageValue: stringFor(DefaultsKey.scrollHorizontalModifier)) : nil
         zoom = ScrollZoomPreferences(isAvailable: isAvailable(.scrollZoom),

@@ -240,6 +240,8 @@ struct NotchBand: Equatable {
     var trailingSectionsButton = false
     /// Where the row does not hold it, such a page shows it itself.
     var pageSectionsButton = false
+    /// Beside the sections button, a way home to Controls.
+    var homeButton = false
 
     init() {}
 
@@ -249,12 +251,15 @@ struct NotchBand: Equatable {
         side = besideCamera
             ? max(0, (contentWidth - geometry.headerCameraGap) / 2 - Self.cameraClearance) : max(0, contentWidth)
         sectionsButton = geometry.rowShowsSectionsButton
+        homeButton = sectionsButton && geometry.homeButtonInRow
         trailingSectionsButton = geometry.sectionsButtonEndsRow && besideCamera && side >= geometry.trailingSectionsRoom
         pageSectionsButton = geometry.sectionsButtonEndsRow && !trailingSectionsButton
     }
 
     /// What the leading side leaves the page's own controls.
-    var leadingRoom: CGFloat { max(0, side - (sectionsButton ? Self.sectionsButtonRoom : 0)) }
+    var leadingRoom: CGFloat {
+        max(0, side - (sectionsButton ? Self.sectionsButtonRoom : 0) - (homeButton ? Self.sectionsButtonRoom : 0))
+    }
 }
 
 /// Shared measurements keep the window's content budget and its SwiftUI
@@ -2280,6 +2285,8 @@ struct NotchGeometry: Equatable {
     /// Nothing floating beside the island leads to its sections, so the
     /// open page's row starts with the island's own button for them.
     var sectionsButtonInRow = false
+    /// The row also leads home (Controls) from any other page.
+    var homeButtonInRow = false
     /// The 28-point controls a page that wraps the camera hands the row,
     /// as the player's lyrics and queue toggles while a song plays.
     var pageTrailingControls = 0
@@ -2377,6 +2384,7 @@ struct NotchGeometry: Equatable {
         result.pageTop = module.pageTop
         result.pageContentWidth = NotchLayout.naturalContentWidth(module, controls: controls, within: contentWidth)
         result.sectionsButtonInRow = sectionsButton
+        result.homeButtonInRow = sectionsButton && module != .controls && NotchHomeSupport.isEnabled
         return result
     }
     /// A capsule's row keeps clear of its rounded top corners, its 28-point
@@ -3262,4 +3270,18 @@ enum NotchMusicShortcutSupport {
     #endif
 
     static let destinations: [NotchModule] = [.clipboard, .files, .mixer, .calendar]
+}
+
+/// Personal build: the island's own row carries Home and Keep open, so no
+/// floating buttons are needed around it.
+enum NotchHomeSupport {
+    #if VORSSAINT_PERSONAL
+    static let isEnabled = true
+    #else
+    static let isEnabled = false
+    #endif
+    /// The page set as the island's home in Settings, Controls by default.
+    static var home: NotchModule {
+        NotchModule(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.notchHomeModule) ?? "") ?? .controls
+    }
 }

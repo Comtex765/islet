@@ -237,6 +237,11 @@ struct NotchMusicView: View {
     /// The island's way to its sections where its row does not hold it.
     @ViewBuilder private var sectionsButton: some View {
         if band.pageSectionsButton { NotchSectionsButton(action: NotchService.shared.toggleSections) }
+        if band.pageSectionsButton, NotchHomeSupport.isEnabled {
+            NotchIconButton(symbol: "house", title: NotchHomeStrings.localized(l10n.language).home) {
+                NotchService.shared.select(NotchHomeSupport.home)
+            }
+        }
     }
 
     private func extraButton(_ target: MusicExtra, title: String, symbol: String) -> some View {

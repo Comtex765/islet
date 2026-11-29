@@ -399,6 +399,12 @@ struct NotchView: View {
     /// way to the sections, after its own controls, where they fit together.
     @ViewBuilder private func trailingSections(_ band: NotchBand) -> some View {
         if band.trailingSectionsButton { NotchSectionsButton(action: service.toggleSections) }
+        if band.trailingSectionsButton, NotchHomeSupport.isEnabled, service.selected != NotchHomeSupport.home,
+           service.modules.contains(NotchHomeSupport.home) {
+            NotchIconButton(symbol: "house", title: NotchHomeStrings.localized(l10n.language).home) {
+                service.select(NotchHomeSupport.home)
+            }
+        }
     }
 
     private func updateControl(_ band: NotchBand) -> some View {
@@ -409,6 +415,9 @@ struct NotchView: View {
     @ViewBuilder private var pinMark: some View {
         if service.pinned {
             NotchIconButton(symbol: "pin.fill", title: text.unpin, selected: true) { service.pinned = false }
+        } else if NotchHomeSupport.isEnabled, !NotchQuickAccessConfiguration.current().actions.contains(.pin) {
+            // Without a floating Keep open button, the row offers it.
+            NotchIconButton(symbol: "pin", title: text.pin) { service.pinned = true }
         }
     }
 
@@ -429,6 +438,11 @@ struct NotchView: View {
             // Without the floating button, the sections stay one click away;
             // the row keeps it room before the page's own controls.
             NotchSectionsButton(action: service.toggleSections)
+            if band.homeButton {
+                NotchIconButton(symbol: "house", title: NotchHomeStrings.localized(l10n.language).home) {
+                    service.select(NotchHomeSupport.home)
+                }
+            }
         }
     }
 

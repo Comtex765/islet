@@ -183,12 +183,12 @@ struct MenuPanelView: View {
     /// host already supplies the title and material; one native scroll view
     /// keeps long sections usable without nesting two scroll regions.
     private func embeddedPanel(size: CGSize) -> some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             Group {
                 if let selectedMetric { metricNavigationHeader(selectedMetric) }
                 else { sectionNavigation }
             }
-            .frame(height: 38)
+            .frame(height: 34)
             OverlayScrollView(measuredHeight: $navigableContentHeight) {
                 Group {
                     if let selectedMetric { MetricDetailView(kind: selectedMetric) }
@@ -198,14 +198,14 @@ struct MenuPanelView: View {
                 .environment(\.notchPresentation, true)
                 .environment(\.colorScheme, .dark)
             }
-            .frame(width: size.width, height: max(0, size.height - 96))
+            .frame(width: size.width, height: max(0, size.height - 84))
             footer
         }
         .frame(width: size.width, height: size.height, alignment: .top)
         // The island sizes itself to the section, so a short one leaves no gap.
         .onChange(of: navigableContentHeight, initial: true) { _, height in
             guard selectedMetric == nil, height > 0 else { return }
-            NotchService.shared.updateAppPanelHeight(height + 96)
+            NotchService.shared.updateAppPanelHeight(height + 84)
         }
     }
 
@@ -707,14 +707,12 @@ struct UtilitiesSection: View {
         }
         .onChange(of: hostedSettingsPage, initial: true) { _, page in
             PanelInteractionState.shared.hostedSettingsPage = page
-            NotchService.shared.setAppPanelHostsTool(page != nil)
         }
         .onDisappear {
             // Another section, or a metric, replacing this one takes the
             // tool off screen with it; a closed panel does not, and keeps it.
             PanelInteractionState.shared.viewKeepsPopoverOpen = false
             PanelInteractionState.shared.hostedSettingsPage = nil
-            NotchService.shared.setAppPanelHostsTool(false)
         }
     }
 

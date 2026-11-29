@@ -96,27 +96,23 @@ struct PanelUninstallerView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 10) {
-            dropZone
+        VStack(spacing: 8) {
+            // One compact row: drop an app on it, or choose one.
+            HStack(spacing: 10) {
+                dropZone
+                Button {
+                    choose()
+                } label: {
+                    Label(l10n.s.uninstallerChoose, systemImage: "plus.app")
+                        .font(.system(size: 11.5, weight: .medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+            }
 
             if let refusal = uninstaller.refusal {
                 UninstallRefusalNote(refusal: refusal, compact: true)
             }
-
-            Button {
-                choose()
-            } label: {
-                Label(l10n.s.uninstallerChoose, systemImage: "plus.app")
-                    .font(.system(size: 11.5, weight: .medium))
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-
-            Text(l10n.s.uninstallerEmptyNote)
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
 
             if !permissions.fullDiskAccess {
                 FullDiskAccessNote(compact: true)
@@ -143,20 +139,18 @@ struct PanelUninstallerView: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(dropTargeted ? Color.accentColor.opacity(0.08) : Color.primary.opacity(0.025))
             )
-            .frame(height: 108)
+            .frame(height: 56)
             .overlay(
-                VStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Image(systemName: "arrow.down.app")
-                        .font(.system(size: 28, weight: .light))
+                        .font(.system(size: 20, weight: .light))
                         .foregroundStyle(dropTargeted ? Color.accentColor : .secondary)
                     Text(l10n.s.uninstallerDropTitle)
                         .font(.system(size: 12, weight: .semibold))
-                    Text(l10n.s.uninstallerDropSubtitle)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 10)
             )
             .animation(.easeOut(duration: 0.15), value: dropTargeted)
     }

@@ -16,6 +16,7 @@ struct MouseSettings: View {
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(DefaultsKey.scrollInverterEnabled) private var invertVertical = false
     @AppStorage(DefaultsKey.scrollInverterHorizontalEnabled) private var invertHorizontal = false
+    @AppStorage(DefaultsKey.scrollInverterTrackpadEnabled) private var invertTrackpad = false
     @AppStorage(DefaultsKey.scrollHorizontalEnabled) private var horizontalScrollEnabled = false
     @AppStorage(DefaultsKey.scrollHorizontalModifier) private var horizontalScrollModifier =
         ScrollHorizontalModifier.shift
@@ -145,7 +146,7 @@ struct MouseSettings: View {
     /// the switches below.
     private func isOn(_ feature: AppFeature) -> Bool {
         switch feature {
-        case .scrollInverter: return invertVertical || invertHorizontal
+        case .scrollInverter: return invertVertical || invertHorizontal || invertTrackpad
         case .scrollHorizontal: return horizontalScrollEnabled
         case .scrollZoom: return scrollZoomEnabled
         case .focusFollowsMouse: return focusFollowsMouseEnabled
@@ -212,6 +213,16 @@ struct MouseSettings: View {
                     Toggle(l10n.s.invertHorizontalScroll, isOn: $invertHorizontal)
                         .labelsHidden()
                         .onChange(of: invertHorizontal) { _, _ in
+                            ScrollInverter.shared.syncWithPreferences()
+                            if scrollDirectionEnabled { permissions.requestAccessibility() }
+                        }
+                }
+                SettingsRow(symbol: "rectangle.and.hand.point.up.left",
+                            title: TrackpadInversionStrings.localized(l10n.language).title,
+                            caption: TrackpadInversionStrings.localized(l10n.language).caption) {
+                    Toggle(TrackpadInversionStrings.localized(l10n.language).title, isOn: $invertTrackpad)
+                        .labelsHidden()
+                        .onChange(of: invertTrackpad) { _, _ in
                             ScrollInverter.shared.syncWithPreferences()
                             if scrollDirectionEnabled { permissions.requestAccessibility() }
                         }
@@ -685,7 +696,7 @@ struct MouseSettings: View {
     }
 
     private var scrollInversionEnabled: Bool {
-        AppFeature.scrollInverter.isAvailable && (invertVertical || invertHorizontal)
+        AppFeature.scrollInverter.isAvailable && (invertVertical || invertHorizontal || invertTrackpad)
     }
 
     private var scrollDirectionEnabled: Bool {

@@ -281,7 +281,20 @@ final class ScrollInverter: ObservableObject {
 
         guard ScrollWheelSupport.isMouseWheel(traits,
                                               secondsSinceLastGesturePhase: secondsSinceGesturePhase)
-        else { return Unmanaged.passUnretained(event) }
+        else {
+            // A trackpad's scroll, momentum included, turned around on request,
+            // the way LinearMouse reverses it. Swipes between Spaces are not
+            // scroll events and keep the system's direction.
+            let direction = ScrollDirectionPreferences(defaults: UserDefaults.standard)
+            if direction.invertTrackpad,
+               !MouseAppExceptions.shared.excludesPointerTarget(
+                   .scrollDirection, at: event.location, sourceProcessID: sourceProcessID) {
+                ScrollWheelSupport.applyDirection(to: event, isContinuous: true,
+                                                  invertVertical: true, invertHorizontal: true,
+                                                  horizontalModifier: nil)
+            }
+            return Unmanaged.passUnretained(event)
+        }
 
         let defaults = UserDefaults.standard
         let direction = ScrollDirectionPreferences(defaults: defaults)
