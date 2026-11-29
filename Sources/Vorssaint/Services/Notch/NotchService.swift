@@ -187,6 +187,12 @@ final class NotchService: ObservableObject {
     @Published private var captureContentHeight: CGFloat?
     /// Kept after closing, so the next Fan Control detail opens at its size.
     @Published private var fanDetailHeight: CGFloat?
+    /// The app panel's measured height (section content plus its tab row and
+    /// footer), so a short section leaves no empty space below it.
+    @Published private var appPanelHeight: CGFloat?
+    /// A tool (uninstaller, cleaner…) open in the app panel takes the full
+    /// height, since its lists scroll inside and measure short.
+    @Published private var appPanelHostsTool = false
     @Published private(set) var power = PowerReading()
     @Published private var musicDetailVisible = false
 
@@ -854,7 +860,8 @@ final class NotchService: ObservableObject {
         let launcher = QuickLauncherService.shared
         return pageSize(in: expandedGeometry, module: showingAppPanel ? .tools : selected,
                         detail: selectedMetric != nil, panel: showingAppPanel,
-                        detailHeight: selectedMetric == .fan ? fanDetailHeight : nil,
+                        detailHeight: showingAppPanel ? (appPanelHostsTool ? nil : appPanelHeight)
+                            : selectedMetric == .fan ? fanDetailHeight : nil,
                         musicExtraHeight: musicExtras && musicDetailVisible ? geometry.musicExtrasHeight : 0,
                         fileMediaHeight: !choosingFileDropDestination && AppFeature.mediaTools.isAvailable
                             && NotchFileToolsService.shared.mediaPresented ? NotchFileToolsService.shared.mediaContentHeight : nil,
@@ -2049,6 +2056,20 @@ final class NotchService: ObservableObject {
 
     /// Fan Control is a single card, so its detail fits the card instead of
     /// opening a tall, mostly empty page. A taller card still scrolls in it.
+    func setAppPanelHostsTool(_ hosts: Bool) {
+        guard appPanelHostsTool != hosts else { return }
+        appPanelHostsTool = hosts
+        if expanded, showingAppPanel { refreshPresentation() }
+    }
+
+    func updateAppPanelHeight(_ height: CGFloat) {
+        guard expanded, showingAppPanel, !showingSections, height.isFinite, height > 0 else { return }
+        let measured = ceil(height)
+        guard appPanelHeight != measured else { return }
+        appPanelHeight = measured
+        refreshPresentation()
+    }
+
     func updateFanDetailHeight(_ height: CGFloat) {
         guard expanded, selectedMetric == .fan, !showingAppPanel, !showingSections,
               height.isFinite, height > 0 else { return }

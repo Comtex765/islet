@@ -7,6 +7,7 @@ import SwiftUI
 /// scan and removal rules stay identical to the larger Settings page.
 struct PanelUninstallerView: View {
     @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var quick = QuickUninstall.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var uninstaller = AppUninstaller.shared
     @ObservedObject private var homebrew = HomebrewManager.shared
@@ -65,6 +66,8 @@ struct PanelUninstallerView: View {
                 emptyState
             }
         case .scanning: busyState(l10n.s.uninstallerScanning)
+        // Quick mode never shows the checklist it skips.
+        case .results where quick.isActive: busyState(l10n.s.uninstallerRemoving)
         case .results: resultsState
         case .removing: busyState(l10n.s.uninstallerRemoving)
         case let .done(freed, failed): doneState(freed: freed, failed: failed)

@@ -202,6 +202,11 @@ struct MenuPanelView: View {
             footer
         }
         .frame(width: size.width, height: size.height, alignment: .top)
+        // The island sizes itself to the section, so a short one leaves no gap.
+        .onChange(of: navigableContentHeight, initial: true) { _, height in
+            guard selectedMetric == nil, height > 0 else { return }
+            NotchService.shared.updateAppPanelHeight(height + 96)
+        }
     }
 
     private var navigablePanel: some View {
@@ -676,6 +681,15 @@ struct UtilitiesSection: View {
                     PanelInteractionState.shared.viewKeepsPopoverOpen = false
                     showPortManagerPanel = false
                 }
+            } else if !editing {
+                // Square tiles, up to three a row: a handful of tools reads
+                // at a glance instead of as a long, mostly empty list.
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    ForEach(items(editing: false), id: \.self) { item in
+                        itemView(item, editing: false)
+                    }
+                }
+                .environment(\.utilityTileStyle, true)
             } else {
                 PanelRowGroup(items: items(editing: editing), showsDragHandles: editing) { item in
                     PanelReorderableItem(item: item,
@@ -691,14 +705,16 @@ struct UtilitiesSection: View {
         .onChange(of: hostedUtilityKeepsPopoverOpen) { _, keepsOpen in
             PanelInteractionState.shared.viewKeepsPopoverOpen = keepsOpen
         }
-        .onChange(of: hostedSettingsPage) { _, page in
+        .onChange(of: hostedSettingsPage, initial: true) { _, page in
             PanelInteractionState.shared.hostedSettingsPage = page
+            NotchService.shared.setAppPanelHostsTool(page != nil)
         }
         .onDisappear {
             // Another section, or a metric, replacing this one takes the
             // tool off screen with it; a closed panel does not, and keeps it.
             PanelInteractionState.shared.viewKeepsPopoverOpen = false
             PanelInteractionState.shared.hostedSettingsPage = nil
+            NotchService.shared.setAppPanelHostsTool(false)
         }
     }
 
@@ -2094,10 +2110,13 @@ struct UtilityActionButton: View {
     var accessoryAction: (() -> Void)? = nil
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.utilityTileStyle) private var tileStyle
 
     var body: some View {
         Group {
-            if isEditing {
+            if tileStyle, !isEditing {
+                tile
+            } else if isEditing {
                 rowContent(showChevron: false)
                     .panelRowInsets()
             } else if permissionAction != nil || accessoryAction != nil {
@@ -2209,6 +2228,66 @@ struct UtilityActionButton: View {
                         .foregroundStyle(.tertiary)
                 }
             }
+        }
+    }
+
+    /// A square tile: the tool's symbol on a colored rounded square, as the
+    /// system draws app icons, with its name below.
+    private var tile: some View {
+        Button {
+            (permissionAction ?? action)()
+        } label: {
+            VStack(spacing: 7) {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(LinearGradient(colors: [tileTint.opacity(0.95), tileTint.opacity(0.7)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .frame(width: 42, height: 42)
+                    .overlay {
+                        Image(systemName: systemImage)
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if needsAttention {
+                            Image(systemName: "exclamationmark.circle.fill")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.white, .orange)
+                                .offset(x: 5, y: -5)
+                        }
+                    }
+                Text(title)
+                    .font(.system(size: 11, weight: .medium))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .frame(height: 28, alignment: .top)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(PanelRowHighlight(isVisible: hovering))
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(caption)
+        .accessibilityLabel(title)
+    }
+
+    private var tileTint: Color {
+        if needsAttention { return .orange }
+        switch systemImage {
+        case "trash": return .red
+        case "sparkle": return .purple
+        case "shippingbox": return .brown
+        case "arrow.down.app": return .blue
+        case "link": return .teal
+        case "doc.on.clipboard": return .indigo
+        case "keyboard": return .gray
+        case "rectangle.3.group": return .cyan
+        case "note.text": return .yellow
+        case "command": return .pink
+        default: return .accentColor
         }
     }
 
@@ -3277,5 +3356,17 @@ struct KeepAwakeMouseJiggleIntervalPicker: View {
 
     static func label(for minutes: Int) -> String {
         "\(minutes) min"
+    }
+}
+
+private struct UtilityTileStyleKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Utilities render as square tiles instead of rows.
+    var utilityTileStyle: Bool {
+        get { self[UtilityTileStyleKey.self] }
+        set { self[UtilityTileStyleKey.self] = newValue }
     }
 }

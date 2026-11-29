@@ -42,6 +42,8 @@ struct MouseSettings: View {
         SmoothScrollSupport.defaultResponse
     @AppStorage(DefaultsKey.smoothScrollCoast) private var smoothScrollCoast =
         SmoothScrollSupport.defaultCoast
+    @AppStorage(DefaultsKey.smoothScrollAcceleration) private var smoothScrollAcceleration =
+        SmoothScrollSupport.defaultAcceleration
     @AppStorage(DefaultsKey.mouseNavigationEnabled) private var mouseNavigationEnabled = false
     @AppStorage(DefaultsKey.mouseButtonShortcutsEnabled) private var mouseButtonShortcutsEnabled = false
     @AppStorage(DefaultsKey.mouseSpacesGestureEnabled) private var spacesEnabled = false
@@ -412,6 +414,12 @@ struct MouseSettings: View {
                                   ... Double(SmoothScrollSupport.stepRange.upperBound),
                               step: 10,
                               readout: "\(SmoothScrollSupport.sanitizedStep(smoothScrollStep))")
+                    sliderRow(SmoothScrollAccelerationStrings.localized(l10n.language).label,
+                              value: smoothScrollAccelerationBinding,
+                              range: Double(SmoothScrollSupport.accelerationRange.lowerBound)
+                                  ... Double(SmoothScrollSupport.accelerationRange.upperBound),
+                              step: 5,
+                              readout: "\(SmoothScrollSupport.sanitizedAcceleration(smoothScrollAcceleration))%")
                     DisclosureGroup(isExpanded: $smoothScrollMoreOptionsExpanded) {
                         sliderRow(l10n.s.smoothScrollResponseLabel,
                                   value: smoothScrollResponseBinding,
@@ -701,6 +709,13 @@ struct MouseSettings: View {
         Binding(
             get: { Double(SmoothScrollSupport.sanitizedResponse(smoothScrollResponse)) },
             set: { smoothScrollResponse = Int($0) }
+        )
+    }
+
+    private var smoothScrollAccelerationBinding: Binding<Double> {
+        Binding(
+            get: { Double(SmoothScrollSupport.sanitizedAcceleration(smoothScrollAcceleration)) },
+            set: { smoothScrollAcceleration = Int($0) }
         )
     }
 

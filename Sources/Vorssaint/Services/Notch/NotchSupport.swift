@@ -260,6 +260,15 @@ struct NotchBand: Equatable {
 /// Shared measurements keep the window's content budget and its SwiftUI
 /// layout in agreement, including small screens and custom sizes.
 enum NotchLayout {
+    /// The shortest the island's app panel gets: its tab row, one row of
+    /// utility tiles and its footer.
+    static let appPanelMinimumHeight: CGFloat = 230
+    /// The row of page shortcuts under the music player, in the personal build.
+    static let musicShortcutsRowHeight: CGFloat = 30
+    static var musicShortcutsRoom: CGFloat {
+        NotchMusicShortcutSupport.isEnabled ? rowSpacing + musicShortcutsRowHeight : 0
+    }
+
     static let shoulder: CGFloat = 14
     static let horizontalInset: CGFloat = 28
     static let headerHeight: CGFloat = 36
@@ -657,6 +666,7 @@ enum NotchLayout {
     static func musicPlayerHeight(band: CGFloat, playing: Bool = true, showVolume: Bool = false) -> CGFloat {
         musicHeadHeight(band: band) + musicHeadSpacing
             + (playing ? musicTimelineHeight + rowSpacing : 0) + musicTransportHeight + musicBottomRoom
+            + musicShortcutsRoom
             + (showVolume ? rowSpacing + levelRowHeight : 0)
     }
 
@@ -2740,7 +2750,11 @@ struct NotchGeometry: Equatable {
         let showsCapturePreview = module == .captures && !detail && capturePreviewHeight != nil
         let showsFileMedia = module == .files && !detail && fileMediaHeight != nil
         let contentHeight: CGFloat
-        if detail, !panel, let detailHeight {
+        if panel, !detail, let detailHeight {
+            // The app panel fits its section, down to a floor that keeps the
+            // tab row, a couple of rows and the footer.
+            contentHeight = min(pageBudget, max(NotchLayout.appPanelMinimumHeight, detailHeight))
+        } else if detail, !panel, let detailHeight {
             contentHeight = min(pageBudget, max(0, detailHeight) + 4)
         } else if detail || panel {
             contentHeight = pageBudget
@@ -2771,7 +2785,8 @@ struct NotchGeometry: Equatable {
                 // Presets grow for the optional row; a custom height keeps
                 // its limit and the page can scroll to the controls.
                 let volume = musicShowsVolume ? NotchLayout.rowSpacing + NotchLayout.levelRowHeight : 0
-                let room = budget + (layout == .custom ? 0 : volume)
+                // The shortcuts row under the player grows the island the same way.
+                let room = budget + (layout == .custom ? 0 : volume + NotchLayout.musicShortcutsRoom)
                 contentHeight = min(room, player + volume) + max(0, musicExtraHeight)
             case .system:
                 let cards = max(0, systemCards)
@@ -3236,4 +3251,15 @@ enum NotchTranslucentTint {
                                           openness: openness, increasedContrast: increasedContrast))
         }
     }
+}
+
+/// The pages used alongside music, offered in a row under the player.
+enum NotchMusicShortcutSupport {
+    #if VORSSAINT_PERSONAL
+    static let isEnabled = true
+    #else
+    static let isEnabled = false
+    #endif
+
+    static let destinations: [NotchModule] = [.clipboard, .files, .mixer, .calendar]
 }

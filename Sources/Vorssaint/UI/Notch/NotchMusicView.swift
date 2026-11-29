@@ -83,10 +83,7 @@ struct NotchMusicView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Beside the camera the row holds the song's extras, across from the cover.
-        .notchBand(leading: {
-            // The pages most used while music plays, one click away.
-            if !preview { NotchMusicShortcuts() }
-        }, trailing: {
+        .notchBand(trailing: {
             if band.besideCamera, service.playback != nil { extraButtons }
         })
         .onAppear {
@@ -204,9 +201,20 @@ struct NotchMusicView: View {
             .frame(height: NotchLayout.musicTransportHeight)
             .padding(.top, NotchLayout.musicHeadSpacing)
             volumeRow
+            shortcutsRow
             Color.clear.frame(height: NotchLayout.musicBottomRoom)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// The pages used alongside music, one click away under the player.
+    @ViewBuilder private var shortcutsRow: some View {
+        if NotchMusicShortcutSupport.isEnabled {
+            NotchMusicShortcuts()
+                .frame(height: NotchLayout.musicShortcutsRowHeight)
+                .padding(.top, NotchLayout.rowSpacing)
+                .allowsHitTesting(!preview)
+        }
     }
 
     @ViewBuilder private var volumeRow: some View {
@@ -313,6 +321,7 @@ struct NotchMusicView: View {
             }
             .padding(.top, NotchLayout.rowSpacing)
             volumeRow
+            shortcutsRow
             Color.clear.frame(height: NotchLayout.musicBottomRoom)
         }
         .modifier(NotchMusicSwipeFeedback())
@@ -822,12 +831,26 @@ struct NotchMusicShortcuts: View {
     @ObservedObject private var notch = NotchService.shared
     @ObservedObject private var l10n = L10n.shared
 
-    static let destinations: [NotchModule] = [.clipboard, .files, .mixer, .calendar]
-
     var body: some View {
-        ForEach(Self.destinations.filter { notch.modules.contains($0) }, id: \.self) { module in
-            NotchIconButton(symbol: module.symbol, title: module.title(l10n.language)) {
-                notch.select(module)
+        HStack(spacing: 6) {
+            ForEach(NotchMusicShortcutSupport.destinations.filter { notch.modules.contains($0) }, id: \.self) { module in
+                Button { notch.select(module) } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: module.symbol)
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(module.title(l10n.language))
+                            .font(.system(size: 11, weight: .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: NotchLayout.musicShortcutsRowHeight)
+                    .background(.white.opacity(0.08), in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(NotchButtonStyle(cornerRadius: 15, lifts: false))
+                .help(module.title(l10n.language))
             }
         }
     }

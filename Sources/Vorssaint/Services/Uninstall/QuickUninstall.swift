@@ -9,10 +9,13 @@ import Combine
 /// developer or a shared name) stay out unless you tick them in the
 /// confirmation, since they can belong to another app. Everything goes to the
 /// Trash, as in the full uninstaller.
-final class QuickUninstall {
+final class QuickUninstall: ObservableObject {
     static let shared = QuickUninstall()
 
     private var observation: AnyCancellable?
+    /// True from the pick until the removal ends, so the uninstaller views
+    /// show progress instead of the checklist quick mode skips.
+    @Published private(set) var isActive = false
 
     private init() {}
 
@@ -34,6 +37,7 @@ final class QuickUninstall {
             }
             return false
         }
+        isActive = true
         observation?.cancel()
         observation = uninstaller.$phase
             .receive(on: DispatchQueue.main)
@@ -47,6 +51,7 @@ final class QuickUninstall {
                 case .empty:
                     self?.observation?.cancel()
                     self?.observation = nil
+                    self?.isActive = false
                 default:
                     break
                 }
@@ -56,10 +61,14 @@ final class QuickUninstall {
 
     private func confirm() {
         let uninstaller = AppUninstaller.shared
-        guard uninstaller.phase == .results, let target = uninstaller.target else { return }
+        guard uninstaller.phase == .results, let target = uninstaller.target else {
+            isActive = false
+            return
+        }
         guard !uninstaller.homebrewCheckFailed else {
             // Without knowing whether Homebrew owns it, the full view explains
             // and offers a retry; quick mode does not guess.
+            isActive = false
             QuickToolHUD.show(icon: "exclamationmark.circle",
                               message: L10n.shared.s.uninstallerSelectionUnavailable)
             return
@@ -67,30 +76,25 @@ final class QuickUninstall {
         let sure = uninstaller.items.filter { $0.confidence == .exact || $0.category == .app }
         let possible = uninstaller.items.filter { !($0.confidence == .exact || $0.category == .app) }
         let text = QuickUninstallStrings.localized(L10n.shared.language)
-
-        let alert = NSAlert()
-        alert.icon = target.icon
-        alert.messageText = String(format: text.titleFormat, target.name)
         let size = ByteCountFormatter.string(fromByteCount: sure.reduce(0) { $0 + $1.size }, countStyle: .file)
-        alert.informativeText = String(format: text.summaryFormat, sure.filter { $0.category != .app }.count, size)
-            + (uninstaller.homebrewPackage != nil ? "\n" + text.homebrewNote : "")
-        alert.addButton(withTitle: text.remove)
-        alert.addButton(withTitle: L10n.shared.s.uninstallerCancel)
-        alert.buttons.first?.hasDestructiveAction = true
-        if !possible.isEmpty {
-            alert.showsSuppressionButton = true
-            let possibleSize = ByteCountFormatter.string(
-                fromByteCount: possible.reduce(0) { $0 + $1.size }, countStyle: .file)
-            alert.suppressionButton?.title = String(format: text.possibleFormat, possible.count, possibleSize)
-            alert.suppressionButton?.state = .off
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else {
+        let summary = String(format: text.summaryFormat, sure.filter { $0.category != .app }.count, size)
+        let possibleTitle = possible.isEmpty ? nil : String(
+            format: text.possibleFormat, possible.count,
+            ByteCountFormatter.string(fromByteCount: possible.reduce(0) { $0 + $1.size }, countStyle: .file))
+
+        // The island sits above ordinary windows; close it so nothing covers
+        // the question or waits behind it.
+        NotchService.shared.collapse()
+        let choice = QuickUninstallConfirmation.ask(
+            name: target.name, icon: target.icon, summary: summary,
+            note: uninstaller.homebrewPackage != nil ? text.homebrewNote : nil,
+            possibleTitle: possibleTitle)
+        guard choice.confirmed, uninstaller.phase == .results, uninstaller.target == target else {
             uninstaller.reset()
+            isActive = false
             return
         }
-        let includePossible = alert.suppressionButton?.state == .on
-        let chosen = Set((includePossible ? uninstaller.items : sure).map(\.id))
+        let chosen = Set((choice.includePossible ? uninstaller.items : sure).map(\.id))
         for item in uninstaller.items {
             uninstaller.setInclude(chosen.contains(item.id), for: item.id)
         }
@@ -107,9 +111,11 @@ final class QuickUninstall {
         observation = AppUninstaller.shared.$phase
             .receive(on: DispatchQueue.main)
             .sink { [weak self] phase in
+                if case .empty = phase { self?.isActive = false }
                 guard case let .done(freed, failed) = phase else { return }
                 self?.observation?.cancel()
                 self?.observation = nil
+                self?.isActive = false
                 let text = QuickUninstallStrings.localized(L10n.shared.language)
                 let size = ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)
                 if failed.isEmpty {

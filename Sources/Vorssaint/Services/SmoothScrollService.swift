@@ -43,6 +43,11 @@ final class SmoothScrollService: ObservableObject {
     private var lastFrameTimestamp: TimeInterval?
     private var currentResponse = SmoothScrollSupport.defaultResponse
     private var currentCoast = SmoothScrollSupport.defaultCoast
+    /// Wheel acceleration state: when the last notch came, which way, and
+    /// how long the current fast spin has been.
+    private var lastNotchTimestamp: UInt64?
+    private var lastNotchSign = 0
+    private var notchStreak = 0
     /// Sub-pixel leftovers kept between frames, so a wheel that moves in
     /// fractions of a pixel still travels its full distance.
     private var carryVertical: Double = 0
@@ -420,8 +425,23 @@ final class SmoothScrollService: ObservableObject {
             carryHorizontal = 0
         }
         let speedScale = speedKey == nil ? 1.0 : Double(speed.multiplier)
-        let verticalDistance = vertical * step * speedScale
-        let horizontalDistance = horizontal * step * speedScale
+        // Fast spins of a notched wheel travel further per notch. A
+        // continuous wheel already reports its own speed, so it is left alone.
+        var accelerationScale = 1.0
+        if !traits.isContinuous {
+            let sign = (vertical != 0 ? vertical : horizontal) < 0 ? -1 : 1
+            let now = event.timestamp
+            let gap = lastNotchTimestamp.flatMap { now >= $0 ? now - $0 : nil }
+            notchStreak = SmoothScrollSupport.nextStreak(previous: notchStreak, gapNanoseconds: gap,
+                                                         sameDirection: sign == lastNotchSign)
+            lastNotchTimestamp = now
+            lastNotchSign = sign
+            accelerationScale = SmoothScrollSupport.accelerationFactor(
+                streak: notchStreak,
+                acceleration: defaults.integer(forKey: DefaultsKey.smoothScrollAcceleration))
+        }
+        let verticalDistance = vertical * step * speedScale * accelerationScale
+        let horizontalDistance = horizontal * step * speedScale * accelerationScale
         carryVertical = SmoothScrollSupport.carry(carryVertical, continuing: verticalDistance)
         carryHorizontal = SmoothScrollSupport.carry(carryHorizontal, continuing: horizontalDistance)
         engine.add(vertical: verticalDistance, horizontal: horizontalDistance)

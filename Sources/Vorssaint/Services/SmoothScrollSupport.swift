@@ -280,4 +280,31 @@ enum SmoothScrollSupport {
     static func sanitizedCoast(_ value: Int) -> Int {
         min(max(value, coastRange.lowerBound), coastRange.upperBound)
     }
+
+    /// Wheel acceleration: notches that follow each other quickly in the same
+    /// direction build a streak, and each notch of a streak travels further,
+    /// so a fast spin flings the page the way the system's own wheel
+    /// acceleration (and LinearMouse) does. Zero keeps every notch equal.
+    static let accelerationRange = 0...100
+    static let defaultAcceleration = 0
+    /// Notches closer than this belong to one spin.
+    static let burstGapNanoseconds: UInt64 = 140_000_000
+    static let maximumStreak = 12
+    private static let accelerationPerNotch = 0.35
+
+    static func sanitizedAcceleration(_ value: Int) -> Int {
+        min(max(value, accelerationRange.lowerBound), accelerationRange.upperBound)
+    }
+
+    /// The streak after a notch: it grows while notches keep coming fast in
+    /// one direction and starts over after a pause or a reversal.
+    static func nextStreak(previous: Int, gapNanoseconds: UInt64?, sameDirection: Bool) -> Int {
+        guard let gapNanoseconds, sameDirection, gapNanoseconds <= burstGapNanoseconds else { return 0 }
+        return min(previous + 1, maximumStreak)
+    }
+
+    /// How much further a notch travels at this point of a spin.
+    static func accelerationFactor(streak: Int, acceleration: Int) -> Double {
+        1 + Double(sanitizedAcceleration(acceleration)) / 100 * Double(max(0, streak)) * accelerationPerNotch
+    }
 }

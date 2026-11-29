@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+import AppKit
+import SwiftUI
+
+/// The one question a quick uninstall asks: a large card with the app's icon,
+/// above every Vorssaint surface (the island included), centered on the
+/// screen with the pointer. Return confirms, Escape cancels.
+enum QuickUninstallConfirmation {
+    struct Choice {
+        let confirmed: Bool
+        let includePossible: Bool
+    }
+
+    static func ask(name: String, icon: NSImage, summary: String, note: String?,
+                    possibleTitle: String?) -> Choice {
+        let model = Model()
+        let text = QuickUninstallStrings.localized(L10n.shared.language)
+        let view = Card(model: model, name: String(format: text.titleFormat, name), icon: icon,
+                        summary: summary, note: note, possibleTitle: possibleTitle,
+                        removeTitle: text.remove, cancelTitle: L10n.shared.s.uninstallerCancel)
+        let host = NSHostingView(rootView: view)
+        host.layoutSubtreeIfNeeded()
+        let size = host.fittingSize
+        let panel = Panel(contentRect: NSRect(origin: .zero, size: size),
+                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        // Above the island (status bar + 1) and its own child windows.
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.contentView = host
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        if let visible = screen?.visibleFrame {
+            panel.setFrameOrigin(NSPoint(x: visible.midX - size.width / 2,
+                                         y: visible.midY - size.height / 2 + visible.height * 0.08))
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        let response = NSApp.runModal(for: panel)
+        panel.orderOut(nil)
+        return Choice(confirmed: response == .OK, includePossible: model.includePossible)
+    }
+
+    private final class Panel: NSPanel {
+        override var canBecomeKey: Bool { true }
+        override func cancelOperation(_ sender: Any?) { NSApp.stopModal(withCode: .cancel) }
+    }
+
+    private final class Model: ObservableObject {
+        @Published var includePossible = false
+    }
+
+    private struct Card: View {
+        @ObservedObject var model: Model
+        let name: String
+        let icon: NSImage
+        let summary: String
+        let note: String?
+        let possibleTitle: String?
+        let removeTitle: String
+        let cancelTitle: String
+
+        var body: some View {
+            VStack(spacing: 14) {
+                ZStack(alignment: .bottomTrailing) {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 112, height: 112)
+                    Image(systemName: "trash.circle.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .red)
+                        .font(.system(size: 34))
+                        .offset(x: 6, y: 6)
+                }
+                .padding(.top, 6)
+                Text(name)
+                    .font(.system(size: 20, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                Text(summary)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let note {
+                    Label(note, systemImage: "shippingbox")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                if let possibleTitle {
+                    Toggle(possibleTitle, isOn: $model.includePossible)
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                VStack(spacing: 8) {
+                    Button(role: .destructive) {
+                        NSApp.stopModal(withCode: .OK)
+                    } label: {
+                        Label(removeTitle, systemImage: "trash")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
+                    .controlSize(.extraLarge)
+                    .keyboardShortcut(.defaultAction)
+                    Button {
+                        NSApp.stopModal(withCode: .cancel)
+                    } label: {
+                        Text(cancelTitle).frame(maxWidth: .infinity)
+                    }
+                    .controlSize(.extraLarge)
+                    .keyboardShortcut(.cancelAction)
+                }
+                .padding(.top, 6)
+            }
+            .padding(26)
+            .frame(width: 340)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .strokeBorder(.white.opacity(0.12), lineWidth: 1)
+            }
+        }
+    }
+}

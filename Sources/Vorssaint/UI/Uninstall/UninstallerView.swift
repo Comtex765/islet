@@ -24,6 +24,7 @@ struct UninstallerHomebrewLastLog: View {
 /// ones to the Trash and see the space recovered.
 struct UninstallerView: View {
     @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var quick = QuickUninstall.shared
     @ObservedObject private var uninstaller = AppUninstaller.shared
     @ObservedObject private var homebrew = HomebrewManager.shared
     @ObservedObject private var permissions = Permissions.shared
@@ -66,6 +67,8 @@ struct UninstallerView: View {
                 }
             }
         case .scanning: busyState(l10n.s.uninstallerScanning)
+        // Quick mode never shows the checklist it skips.
+        case .results where quick.isActive: busyState(l10n.s.uninstallerRemoving)
         case .results: resultsState
         case .removing: busyState(l10n.s.uninstallerRemoving)
         case let .done(freed, failed): doneState(freed: freed, failed: failed)

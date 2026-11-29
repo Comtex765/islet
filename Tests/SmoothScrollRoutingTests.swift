@@ -70,6 +70,9 @@ enum SmoothScrollRoutingTests {
         var lastFrameTimestamp: TimeInterval?
         var currentResponse = SmoothScrollSupport.defaultResponse
         var currentCoast = SmoothScrollSupport.defaultCoast
+        var lastNotchTimestamp: UInt64?
+        var lastNotchSign = 0
+        var notchStreak = 0
         var carryVertical: Double = 0, carryHorizontal: Double = 0
         var currentFlags: CGEventFlags = []
         var currentScrollRedirected = false, glideFromContinuous = false
@@ -84,6 +87,25 @@ enum SmoothScrollRoutingTests {
     static func record(_ event: CGEvent, to pid: pid_t) { posted.append((pid, event)) }
 
     static func run(_ suite: TestSuite) {
+        // Wheel acceleration: fast notches in one direction build a streak.
+        let fast = SmoothScrollSupport.burstGapNanoseconds / 2
+        suite.expect(SmoothScrollSupport.nextStreak(previous: 2, gapNanoseconds: fast, sameDirection: true) == 3,
+                     "a quick notch in the same direction lengthens the spin")
+        suite.expect(SmoothScrollSupport.nextStreak(previous: 5, gapNanoseconds: fast, sameDirection: false) == 0
+                     && SmoothScrollSupport.nextStreak(previous: 5, gapNanoseconds: nil, sameDirection: true) == 0
+                     && SmoothScrollSupport.nextStreak(
+                        previous: 5, gapNanoseconds: SmoothScrollSupport.burstGapNanoseconds * 2,
+                        sameDirection: true) == 0,
+                     "a reversal, a first notch or a pause starts over")
+        suite.expect(SmoothScrollSupport.nextStreak(previous: SmoothScrollSupport.maximumStreak,
+                                                    gapNanoseconds: fast, sameDirection: true)
+                     == SmoothScrollSupport.maximumStreak, "the streak is capped")
+        suite.expect(SmoothScrollSupport.accelerationFactor(streak: 8, acceleration: 0) == 1
+                     && SmoothScrollSupport.accelerationFactor(streak: 0, acceleration: 100) == 1,
+                     "no acceleration, or a single notch, keeps the plain step")
+        suite.expect(SmoothScrollSupport.accelerationFactor(streak: 8, acceleration: 60)
+                     > SmoothScrollSupport.accelerationFactor(streak: 2, acceleration: 60),
+                     "a longer spin travels further per notch")
         _ = NSApplication.shared
         let domain = "vorss.tests.smooth-routing.\(UUID().uuidString)"
         let defaults = Foundation.UserDefaults(suiteName: domain)!
