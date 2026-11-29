@@ -247,20 +247,40 @@ struct CleanerView: View {
     // MARK: Idle
 
     private var idleState: some View {
-        VStack(spacing: compact ? 12 : 18) {
+        VStack(spacing: compact ? 10 : 18) {
             if !compact { Spacer() }
-            SparkleGlyph(size: compact ? 34 : 46)
-            Text(l10n.s.cleanerIntroTitle)
-                .font(.system(size: compact ? 15 : 17, weight: .semibold))
-            Text(l10n.s.cleanerIntroCaption)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 380)
-            Button(l10n.s.cleanerScan) { cleaner.scan(attended: true) }
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
+            if compact {
+                // Across the width instead of stacked, so the panel needs no scrolling.
+                HStack(spacing: 12) {
+                    SparkleGlyph(size: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l10n.s.cleanerIntroTitle)
+                            .font(.system(size: 14, weight: .semibold))
+                        Text(l10n.s.cleanerIntroCaption)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    Button(l10n.s.cleanerScan) { cleaner.scan(attended: true) }
+                        .controlSize(.large)
+                        .buttonStyle(.borderedProminent)
+                }
+            } else {
+                SparkleGlyph(size: 46)
+                Text(l10n.s.cleanerIntroTitle)
+                    .font(.system(size: 17, weight: .semibold))
+                Text(l10n.s.cleanerIntroCaption)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 380)
+                Button(l10n.s.cleanerScan) { cleaner.scan(attended: true) }
+                    .controlSize(.large)
+                    .buttonStyle(.borderedProminent)
+            }
             scheduleCard
             screenshotsCard
             if !compact, !whatsAppEnabled { whatsAppOptInCard }

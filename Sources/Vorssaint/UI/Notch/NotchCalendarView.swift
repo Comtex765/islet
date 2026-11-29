@@ -116,7 +116,11 @@ struct NotchCalendarView: View {
         let title = ViewThatFits(in: .horizontal) {
             Text(focus, format: .dateTime.month(.wide).year())
             Text(focus, format: .dateTime.month(.abbreviated).year())
+            // Beside Explore and Home a narrow row still names the month.
+            Text(focus, format: .dateTime.month(.wide))
+            Text(focus, format: .dateTime.month(.abbreviated))
         }
+        .fixedSize(horizontal: false, vertical: true)
         .font(.system(size: 13, weight: .semibold))
         .lineLimit(1)
         // The row is drawn by the island, outside this page's own locale.

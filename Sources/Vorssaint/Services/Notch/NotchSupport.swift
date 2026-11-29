@@ -268,6 +268,8 @@ enum NotchLayout {
     /// The shortest the island's app panel gets: its tab row, one row of
     /// utility tiles and its footer.
     static let appPanelMinimumHeight: CGFloat = 230
+    /// The tallest a tool opened from Explore makes the island.
+    static let toolPanelMaximumHeight: CGFloat = 470
     /// The row of page shortcuts under the music player, in the personal build.
     static let musicShortcutsRowHeight: CGFloat = 30
     static var musicShortcutsRoom: CGFloat {
@@ -2761,8 +2763,11 @@ struct NotchGeometry: Equatable {
         if panel, !detail, let detailHeight {
             // The app panel fits its section, down to a floor that keeps the
             // tab row, a couple of rows and the footer.
-            contentHeight = min(pageBudget, max(NotchHomeSupport.isEnabled ? 110 : NotchLayout.appPanelMinimumHeight,
-                                                detailHeight))
+            // A tool shown on its own may grow past the usual page so its
+            // content fits without scrolling.
+            let ceiling = NotchHomeSupport.isEnabled ? max(pageBudget, NotchLayout.toolPanelMaximumHeight) : pageBudget
+            contentHeight = min(ceiling, max(NotchHomeSupport.isEnabled ? 110 : NotchLayout.appPanelMinimumHeight,
+                                             detailHeight))
         } else if detail, !panel, let detailHeight {
             contentHeight = min(pageBudget, max(0, detailHeight) + 4)
         } else if detail || panel {
