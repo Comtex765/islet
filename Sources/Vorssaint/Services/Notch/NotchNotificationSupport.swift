@@ -222,7 +222,11 @@ enum NotchNotificationSupport {
 enum NotchNotificationBannerLayout {
     static let iconSize: CGFloat = 22
     static let spacing: CGFloat = 8
-    static let wingRange: ClosedRange<CGFloat> = NotchNotice.minimumWing...190
+    /// The personal build keeps banners short, so they leave the app's menus
+    /// beside the camera in sight: long text truncates instead.
+    static var wingRange: ClosedRange<CGFloat> {
+        NotchNotice.minimumWing...(NotchHomeSupport.isEnabled ? 130 : 190)
+    }
     /// The inset from the island's curved end, and a little air so the
     /// fitted text never truncates where SwiftUI rounds its width.
     static let inset: CGFloat = 16

@@ -46,7 +46,11 @@ struct NotchMusicView: View {
         let geometry = NotchService.shared.geometry
         let split = NotchLayout.musicSplit(
             height: size.height, extras: extrasHeight,
-            resting: NotchLayout.musicPlayerHeight(band: bandHeight, playing: service.playback != nil, showVolume: showsVolume),
+            resting: NotchLayout.musicPlayerHeight(band: bandHeight,
+                                                   playing: NotchMusicShortcutSupport.showsTimeline(
+                                                       hasPlayback: service.playback != nil,
+                                                       duration: service.playback?.duration ?? 0),
+                                                   showVolume: showsVolume),
             keepsPlayer: !preview && geometry.layout != .custom, extraOpen: openExtra != nil)
         // With the player gone the list starts below the camera's row, which
         // keeps its toggles; without that row they come back in one of their
@@ -84,7 +88,8 @@ struct NotchMusicView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Beside the camera the row holds the song's extras, across from the cover.
         .notchBand(trailing: {
-            if band.besideCamera, service.playback != nil { extraButtons }
+            // The personal build keeps these beside the song, clear of the camera.
+            if band.besideCamera, service.playback != nil, !NotchMusicShortcutSupport.isEnabled { extraButtons }
         })
         .onAppear {
             // A preview in Settings leaves the island's size and extras alone.
@@ -322,7 +327,8 @@ struct NotchMusicView: View {
                 // Quiet beside the song, as the timeline's times are. The
                 // bars rest flat while paused, so the title keeps its width.
                 if NotchMusicShortcutSupport.isEnabled {
-                    // Where the song's bars were: the output it plays to.
+                    // Where the song's bars were: the queue or lyrics, and the output it plays to.
+                    if band.besideCamera { extraButtons }
                     if AppFeature.mixer.isAvailable { NotchMusicOutputButton(compact: true) }
                 } else {
                     NotchLiveEqualizerBars(isPlaying: playback.isPlaying, bars: 4, barWidth: 2.5, height: 15,
@@ -333,8 +339,10 @@ struct NotchMusicView: View {
                 extraButtons
                 sectionsButton
             }
-            NotchMusicTimeline(playback: playback, service: service, tint: accent, timesBeside: true)
-                .padding(.top, NotchLayout.musicHeadSpacing)
+            if NotchMusicShortcutSupport.showsTimeline(hasPlayback: true, duration: playback.duration) {
+                NotchMusicTimeline(playback: playback, service: service, tint: accent, timesBeside: true)
+                    .padding(.top, NotchLayout.musicHeadSpacing)
+            }
             transportRow {
                 if !preview && shuffle.isOffered { shuffleButton }
             } middle: { slot in
@@ -875,5 +883,11 @@ struct NotchMusicShortcuts: View {
                 .help(module.title(l10n.language))
             }
         }
+    }
+}
+
+extension NotchMusicShortcutSupport {
+    static func showsTimeline(_ playback: NotchPlayback?) -> Bool {
+        showsTimeline(hasPlayback: playback != nil, duration: playback?.duration ?? 0)
     }
 }

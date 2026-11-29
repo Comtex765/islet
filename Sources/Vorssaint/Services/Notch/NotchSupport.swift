@@ -3280,6 +3280,14 @@ enum NotchMusicShortcutSupport {
     #endif
 
     static let defaultDestinations: [NotchModule] = [.clipboard, .files, .mixer, .calendar]
+
+    /// Whether the player has a timeline to show: a live stream has no
+    /// length, so the personal build gives its row back instead of leaving a gap.
+    static func showsTimeline(hasPlayback: Bool, duration: TimeInterval) -> Bool {
+        hasPlayback && (!isEnabled || duration > 0)
+    }
+
+    static func showsTimeline<Playback>(_ playback: Playback?) -> Bool { playback != nil }
     static let maximumCount = 5
     /// Pages that can be shortcuts: every section but the player itself.
     static var choices: [NotchModule] { NotchModule.allCases.filter { $0 != .music && $0 != .controls } }

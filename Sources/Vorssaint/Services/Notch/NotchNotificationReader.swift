@@ -15,6 +15,7 @@ extension NotchNotificationReaderCore where Access == NotchNativeNotificationAcc
                   sourceApplicationName: { labels in
                       guard !labels.isEmpty else { return nil }
                       return NotchNotificationSources.source(for: labels)?.name
+                          ?? IPhoneAppIcons.matchingName(labels)
                   }, allowsNativeClose: { NotchNotificationSupport.dismissesNative() }, nativeCloseTitle: closeTitle,
                   displays: {
                       var count: UInt32 = 0

@@ -906,7 +906,9 @@ final class NotchService: ObservableObject {
         let shortcuts = controls.filter { !$0.isLevel && $0 != .music }.count
         return geometry.expandedSize(module: module, detail: detail, panel: panel, detailHeight: detailHeight,
                                      shortcutCount: shortcuts,
-                                     sliderCount: sliders, controlsHaveMusic: controls.contains(.music), musicHasContent: NotchMusicService.shared.playback != nil,
+                                     sliderCount: sliders, controlsHaveMusic: controls.contains(.music), musicHasContent: NotchMusicShortcutSupport.showsTimeline(
+                                         hasPlayback: NotchMusicService.shared.playback != nil,
+                                         duration: NotchMusicService.shared.playback?.duration ?? 0),
                                      musicShowsVolume: musicShowsVolume,
                                      musicExtraHeight: musicExtraHeight, fileMediaHeight: fileMediaHeight,
                                      systemCards: NotchSupport.systemCardCount(hasBattery: PowerSampler.hasInternalBattery,
@@ -1769,6 +1771,8 @@ final class NotchService: ObservableObject {
     /// a deliberate hover opens its whole message in place.
     private func holdNotification(_ id: UUID) {
         noticeWork?.cancel(); noticeWork = nil
+        // The personal build only shows banners; Notification Center holds the rest.
+        guard !NotchHomeSupport.isEnabled else { return }
         guard !noticeExpanded, !hoverState.suppressed,
               UserDefaults.standard.bool(forKey: DefaultsKey.notchOpenOnHover) else { return }
         let work = DispatchWorkItem { [weak self] in

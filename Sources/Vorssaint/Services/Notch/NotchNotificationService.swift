@@ -151,6 +151,7 @@ final class NotchNotificationService: ObservableObject {
         let requested = generation
         queue.async { [weak self] in
             NotchNotificationSources.refreshIfStale()
+            IPhoneAppIcons.refreshIfStale()
             let snapshot = reader.read()
             DispatchQueue.main.async {
                 guard let self, self.generation == requested else { return }
@@ -169,7 +170,8 @@ final class NotchNotificationService: ObservableObject {
             ($0, NotchNotificationSources.source(for: [$0])?.bundleIdentifier)
         })
         for (name, identifier) in sources {
-            guard let identifier else { appIcons[name] = nil; continue }
+            // An iPhone app has no Mac bundle; its mirrored placeholder has the icon.
+            guard let identifier else { appIcons[name] = IPhoneAppIcons.icon(named: name); continue }
             if appIcons[name] == nil {
                 appIcons[name] = NSRunningApplication.runningApplications(withBundleIdentifier: identifier).first?.icon
                     ?? InstalledApps.url(for: identifier).map { NSWorkspace.shared.icon(forFile: $0.path) }
