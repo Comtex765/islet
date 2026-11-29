@@ -2381,7 +2381,7 @@ struct NotchGeometry: Equatable {
         isNotched && !requiresFullWidthHeader && contentWidth >= cameraWidth + pageBandSide * 2 ? cameraWidth : 0
     }
     /// What each side of the camera keeps for the page's row.
-    var pageBandSide: CGFloat { pageTop == .wrapsCamera ? NotchLayout.musicBandSide : 100 }
+    var pageBandSide: CGFloat { pageTop == .wrapsCamera ? NotchLayout.musicBandSide : (compactRowWing ?? 100) }
     /// The sections button leads the row, unless the page lays out its
     /// leading side itself, as the player does: the row then ends with it.
     var rowShowsSectionsButton: Bool { sectionsButtonInRow && pageTop != .wrapsCamera }

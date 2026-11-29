@@ -953,7 +953,7 @@ final class NotchService: ObservableObject {
             result.pageContentWidth = NotchLayout.naturalContentWidth(selected, controls: homeControls,
                                                                       within: geometry.contentWidth)
             if NotchHomeSupport.isEnabled, selected == .music {
-                result.compactRowWing = 2 * 28 + 6 + NotchBand.cameraClearance
+                result.compactRowWing = 2 * 28 + 6 + NotchBand.cameraClearance + 10
             }
             result.homeButtonInRow = result.sectionsButtonInRow && selected != NotchHomeSupport.home
                 && NotchHomeSupport.isEnabled && modules.contains(NotchHomeSupport.home)
