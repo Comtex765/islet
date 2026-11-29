@@ -287,7 +287,7 @@ enum NotchLayout {
     static let headerHeight: CGFloat = 36
     static let navigationHeight: CGFloat = 36
     static let spacing: CGFloat = 12
-    static let bottomInset: CGFloat = 16
+    static var bottomInset: CGFloat { NotchHomeSupport.isEnabled ? 10 : 16 }
     static var chromeHeight: CGFloat { headerHeight + spacing + bottomInset }
     /// The island stays a wide strip: pages scroll within the preset's budget.
     static let compactContentHeight: CGFloat = 180
@@ -343,7 +343,8 @@ enum NotchLayout {
     /// The player as a phone's island lays it out: a small cover, the song
     /// beside it, the timeline and one row of buttons across the island,
     /// which is no wider than that: about 380 points between its sides.
-    static let musicContentWidth: CGFloat = 344
+    /// The personal build's player is narrower: its row holds three buttons.
+    static var musicContentWidth: CGFloat { NotchHomeSupport.isEnabled ? 300 : 344 }
     /// Beside a camera each side keeps the cover, or the lyrics and queue
     /// toggles, clear of it.
     static let musicBandSide: CGFloat = 70
@@ -2296,6 +2297,10 @@ struct NotchGeometry: Equatable {
     var sectionsButtonInRow = false
     /// The row also leads home (Controls) from any other page.
     var homeButtonInRow = false
+    /// A side wide enough for exactly what the row holds, when known: the
+    /// personal player's row holds the queue on one side and two buttons on
+    /// the other, so the island needs no more width for it.
+    var compactRowWing: CGFloat?
     /// The 28-point controls a page that wraps the camera hands the row,
     /// as the player's lyrics and queue toggles while a song plays.
     var pageTrailingControls = 0
@@ -2703,7 +2708,7 @@ struct NotchGeometry: Equatable {
         // no room and the chosen width holds both; otherwise the page shows
         // it. A width set by hand is the island's on every page, so making it
         // wider makes the player and the home page wider too.
-        var wing = pageBandSide + (rowShowsSectionsButton ? NotchBand.sectionsButtonRoom : 0)
+        var wing = compactRowWing ?? (pageBandSide + (rowShowsSectionsButton ? NotchBand.sectionsButtonRoom : 0))
         let ending = max(wing, trailingSectionsRoom + NotchBand.cameraClearance)
         if sectionsButtonEndsRow, cameraWidth + ending * 2 + NotchLayout.horizontalInset * 2 <= chosen { wing = ending }
         let preferred = layout == .custom ? chosen : pageContentWidth.map { natural in
