@@ -273,6 +273,14 @@ enum NotchLayout {
     /// The shortest the island's app panel gets: its tab row, one row of
     /// utility tiles and its footer.
     static let appPanelMinimumHeight: CGFloat = 230
+    /// The personal Utilities grid: two columns up to four tools (2×2),
+    /// three up to six, four beyond, with two rows before it scrolls.
+    static func utilityColumns(count: Int) -> Int {
+        count <= 4 ? 2 : (count <= 6 ? 3 : 4)
+    }
+    static func gridWidth(columns: Int) -> CGFloat {
+        CGFloat(columns) * sectionTileWidth + CGFloat(max(0, columns - 1)) * sectionSpacing
+    }
     /// The tallest a tool opened from Explore makes the island.
     static let toolPanelMaximumHeight: CGFloat = 470
     /// The row of page shortcuts under the music player, in the personal build.

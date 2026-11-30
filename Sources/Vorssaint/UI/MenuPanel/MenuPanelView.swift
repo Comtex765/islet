@@ -30,6 +30,8 @@ final class MenuPanelFocus: ObservableObject {
     /// The island opened one tool from Explore: the panel shows it alone,
     /// without its tabs or footer, and Back returns to Explore.
     @Published private(set) var showsToolAlone = false
+    /// The section shown on its own, while one is.
+    @Published private(set) var aloneSection: PanelSectionID?
     /// A utility Explore asked the Utilities section to open.
     @Published var pendingUtility: String?
     private var serial = 0
@@ -40,6 +42,7 @@ final class MenuPanelFocus: ObservableObject {
         serial += 1
         activeMetric = nil
         showsToolAlone = false
+        aloneSection = nil
         request = MenuPanelFocusRequest(target: .normal, serial: serial)
     }
 
@@ -48,6 +51,7 @@ final class MenuPanelFocus: ObservableObject {
         pendingUtility = utility
         focus(section)
         showsToolAlone = true
+        aloneSection = section
     }
 
     func focus(_ section: PanelSectionID) {
@@ -611,6 +615,7 @@ private enum UtilityPanelItem: String, PanelOrderItem, Identifiable {
 }
 
 struct UtilitiesSection: View {
+    @Environment(\.notchPresentation) private var notchPresentation
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var features = FeatureRuntime.shared
@@ -704,12 +709,8 @@ struct UtilitiesSection: View {
             } else if !editing {
                 // Square tiles, up to three a row: a handful of tools reads
                 // at a glance instead of as a long, mostly empty list.
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                    ForEach(items(editing: false), id: \.self) { item in
-                        itemView(item, editing: false)
-                    }
-                }
-                .environment(\.utilityTileStyle, true)
+                utilityGrid(items(editing: false))
+                    .environment(\.utilityTileStyle, true)
             } else {
                 PanelRowGroup(items: items(editing: editing), showsDragHandles: editing) { item in
                     PanelReorderableItem(item: item,
@@ -739,6 +740,39 @@ struct UtilitiesSection: View {
             // tool off screen with it; a closed panel does not, and keeps it.
             PanelInteractionState.shared.viewKeepsPopoverOpen = false
             PanelInteractionState.shared.hostedSettingsPage = nil
+        }
+    }
+
+    /// In the island the tiles match Explore's, two to four a row with two
+    /// rows before scrolling; the menu bar panel keeps three flexible columns.
+    @ViewBuilder private func utilityGrid(_ list: [UtilityPanelItem]) -> some View {
+        if notchPresentation {
+            let columns = NotchLayout.utilityColumns(count: list.count)
+            let rows = Int((Double(list.count) / Double(columns)).rounded(.up))
+            let grid = LazyVGrid(columns: Array(repeating: GridItem(.fixed(NotchLayout.sectionTileWidth),
+                                                                    spacing: NotchLayout.sectionSpacing),
+                                                count: columns),
+                                 spacing: NotchLayout.sectionSpacing) {
+                ForEach(list, id: \.self) { item in itemView(item, editing: false) }
+            }
+            Group {
+                if rows > 2 {
+                    ScrollView(.vertical, showsIndicators: true) { grid }
+                        .frame(height: NotchLayout.sectionTileHeight * 2 + NotchLayout.sectionSpacing)
+                } else {
+                    grid
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .onAppear { NotchService.shared.updateAppPanelGridWidth(NotchLayout.gridWidth(columns: columns)) }
+            .onChange(of: columns) { _, value in
+                NotchService.shared.updateAppPanelGridWidth(NotchLayout.gridWidth(columns: value))
+            }
+            .onDisappear { NotchService.shared.updateAppPanelGridWidth(nil) }
+        } else {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(list, id: \.self) { item in itemView(item, editing: false) }
+            }
         }
     }
 
@@ -2275,14 +2309,14 @@ struct UtilityActionButton: View {
         Button {
             (permissionAction ?? action)()
         } label: {
-            VStack(spacing: 7) {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+            VStack(spacing: inIsland ? 6 : 7) {
+                RoundedRectangle(cornerRadius: inIsland ? 8 : 11, style: .continuous)
                     .fill(LinearGradient(colors: [tileTint.opacity(0.95), tileTint.opacity(0.7)],
                                          startPoint: .top, endPoint: .bottom))
-                    .frame(width: 42, height: 42)
+                    .frame(width: inIsland ? 30 : 42, height: inIsland ? 30 : 42)
                     .overlay {
                         Image(systemName: systemImage)
-                            .font(.system(size: 19, weight: .semibold))
+                            .font(.system(size: inIsland ? 15 : 19, weight: .semibold))
                             .foregroundStyle(.white)
                     }
                     .overlay(alignment: .topTrailing) {
@@ -2301,7 +2335,8 @@ struct UtilityActionButton: View {
                     .frame(height: 28, alignment: .top)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
+            .frame(height: inIsland ? NotchLayout.sectionTileHeight : nil)
+            .padding(.vertical, inIsland ? 0 : 10)
             .modifier(UtilityTileSurface(inIsland: inIsland, hovering: hovering))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }

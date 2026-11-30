@@ -190,6 +190,9 @@ final class NotchService: ObservableObject {
     /// The app panel's measured height (section content plus its tab row and
     /// footer), so a short section leaves no empty space below it.
     @Published private var appPanelHeight: CGFloat?
+    /// The Utilities grid's width while it is the app panel's only content,
+    /// so the island narrows to it as it does for Explore.
+    @Published private var appPanelGridWidth: CGFloat?
     @Published private(set) var power = PowerReading()
     @Published private var musicDetailVisible = false
 
@@ -960,6 +963,11 @@ final class NotchService: ObservableObject {
         } else {
             result.sectionsButtonInRow = false
             result.homeButtonInRow = false
+            if NotchHomeSupport.isEnabled, showingAppPanel, !showingSections, selectedMetric == nil,
+               let grid = appPanelGridWidth {
+                result.pageContentWidth = grid + 12
+                result.compactRowWing = 76
+            }
         }
         return result
     }
@@ -2092,6 +2100,12 @@ final class NotchService: ObservableObject {
         guard appPanelHeight != measured else { return }
         appPanelHeight = measured
         refreshPresentation()
+    }
+
+    func updateAppPanelGridWidth(_ width: CGFloat?) {
+        guard appPanelGridWidth != width else { return }
+        appPanelGridWidth = width
+        if expanded, showingAppPanel { refreshPresentation() }
     }
 
     func updateFanDetailHeight(_ height: CGFloat) {
