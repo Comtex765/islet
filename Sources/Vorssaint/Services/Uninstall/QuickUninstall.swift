@@ -86,24 +86,26 @@ final class QuickUninstall: ObservableObject {
         // The island sits above ordinary windows; close it so nothing covers
         // the question or waits behind it.
         NotchService.shared.collapse()
-        let choice = QuickUninstallConfirmation.ask(
+        QuickUninstallConfirmation.ask(
             name: target.name, icon: target.icon, summary: summary,
             note: uninstaller.homebrewPackage != nil ? text.homebrewNote : nil,
-            possibleTitle: possibleTitle)
-        guard choice.confirmed, uninstaller.phase == .results, uninstaller.target == target else {
-            uninstaller.reset()
-            isActive = false
-            return
-        }
-        let chosen = Set((choice.includePossible ? uninstaller.items : sure).map(\.id))
-        for item in uninstaller.items {
-            uninstaller.setInclude(chosen.contains(item.id), for: item.id)
-        }
-        watchForCompletion(name: target.name)
-        if let confirmation = uninstaller.homebrewRemovalConfirmation {
-            uninstaller.removeSelectedWithHomebrew(confirmation: confirmation)
-        } else {
-            uninstaller.removeSelected()
+            possibleTitle: possibleTitle) { [weak self] choice in
+            guard let self else { return }
+            guard choice.confirmed, uninstaller.phase == .results, uninstaller.target == target else {
+                uninstaller.reset()
+                self.isActive = false
+                return
+            }
+            let chosen = Set((choice.includePossible ? uninstaller.items : sure).map(\.id))
+            for item in uninstaller.items {
+                uninstaller.setInclude(chosen.contains(item.id), for: item.id)
+            }
+            self.watchForCompletion(name: target.name)
+            if let confirmation = uninstaller.homebrewRemovalConfirmation {
+                uninstaller.removeSelectedWithHomebrew(confirmation: confirmation)
+            } else {
+                uninstaller.removeSelected()
+            }
         }
     }
 
@@ -112,18 +114,23 @@ final class QuickUninstall: ObservableObject {
         let text = QuickUninstallStrings.localized(L10n.shared.language)
         let name = url.deletingPathExtension().lastPathComponent
         NotchService.shared.collapse()
-        let choice = QuickUninstallConfirmation.ask(
-            name: name, icon: NSWorkspace.shared.icon(forFile: url.path),
-            summary: text.siblingSummary, note: nil, possibleTitle: nil)
-        guard choice.confirmed else { return true }
-        QuickToolHUD.show(icon: "trash", message: String(format: text.siblingRemovingFormat, name))
-        SiblingVorssaintUninstall.uninstall(url) { outcome in
-            if outcome.failed.isEmpty {
-                QuickToolHUD.show(icon: "checkmark.circle", message: String(format: text.siblingDoneFormat, name))
-            } else {
-                QuickToolHUD.show(icon: "exclamationmark.triangle",
-                                  message: String(format: text.partialFormat, name, outcome.failed.count),
-                                  showsFullMessage: true)
+        // Asked after the click that chose the app has finished.
+        DispatchQueue.main.async {
+            QuickUninstallConfirmation.ask(
+                name: name, icon: NSWorkspace.shared.icon(forFile: url.path),
+                summary: text.siblingSummary, note: nil, possibleTitle: nil) { choice in
+                guard choice.confirmed else { return }
+                QuickToolHUD.show(icon: "trash", message: String(format: text.siblingRemovingFormat, name))
+                SiblingVorssaintUninstall.uninstall(url) { outcome in
+                    if outcome.failed.isEmpty {
+                        QuickToolHUD.show(icon: "checkmark.circle",
+                                          message: String(format: text.siblingDoneFormat, name))
+                    } else {
+                        QuickToolHUD.show(icon: "exclamationmark.triangle",
+                                          message: String(format: text.partialFormat, name, outcome.failed.count),
+                                          showsFullMessage: true)
+                    }
+                }
             }
         }
         return true

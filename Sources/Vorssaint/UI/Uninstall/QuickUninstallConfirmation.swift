@@ -13,21 +13,40 @@ enum QuickUninstallConfirmation {
         let includePossible: Bool
     }
 
+    /// The panel on screen, kept alive until it answers.
+    private static var current: NSPanel?
+
+    /// Shows the card and calls `completion` once, with the answer. Not
+    /// modal: the rest of the app keeps running, and the card's buttons, Return
+    /// and Escape answer it.
     static func ask(name: String, icon: NSImage, summary: String, note: String?,
-                    possibleTitle: String?) -> Choice {
+                    possibleTitle: String?, completion: @escaping (Choice) -> Void) {
+        current?.close()
         let model = Model()
         let text = QuickUninstallStrings.localized(L10n.shared.language)
+        var panel: Panel!
+        var answered = false
+        let answer: (Bool) -> Void = { confirmed in
+            guard !answered else { return }
+            answered = true
+            panel.orderOut(nil)
+            current = nil
+            completion(Choice(confirmed: confirmed, includePossible: model.includePossible))
+        }
         let view = Card(model: model, name: String(format: text.titleFormat, name), icon: icon,
                         summary: summary, note: note, possibleTitle: possibleTitle,
-                        removeTitle: text.remove, cancelTitle: L10n.shared.s.uninstallerCancel)
+                        removeTitle: text.remove, cancelTitle: L10n.shared.s.uninstallerCancel,
+                        onAnswer: answer)
         let host = NSHostingView(rootView: view)
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
-        let panel = Panel(contentRect: NSRect(origin: .zero, size: size),
-                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel = Panel(contentRect: NSRect(origin: .zero, size: size),
+                      styleMask: [.borderless], backing: .buffered, defer: false)
+        panel.onCancel = { answer(false) }
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
+        panel.isReleasedWhenClosed = false
         // Above the island (status bar + 1) and its own child windows.
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -37,16 +56,16 @@ enum QuickUninstallConfirmation {
             panel.setFrameOrigin(NSPoint(x: visible.midX - size.width / 2,
                                          y: visible.midY - size.height / 2 + visible.height * 0.08))
         }
+        current = panel
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
-        let response = NSApp.runModal(for: panel)
-        panel.orderOut(nil)
-        return Choice(confirmed: response == .OK, includePossible: model.includePossible)
     }
 
     private final class Panel: NSPanel {
+        var onCancel: (() -> Void)?
         override var canBecomeKey: Bool { true }
-        override func cancelOperation(_ sender: Any?) { NSApp.stopModal(withCode: .cancel) }
+        override var canBecomeMain: Bool { true }
+        override func cancelOperation(_ sender: Any?) { onCancel?() }
     }
 
     private final class Model: ObservableObject {
@@ -62,6 +81,7 @@ enum QuickUninstallConfirmation {
         let possibleTitle: String?
         let removeTitle: String
         let cancelTitle: String
+        let onAnswer: (Bool) -> Void
 
         var body: some View {
             VStack(spacing: 14) {
@@ -98,7 +118,7 @@ enum QuickUninstallConfirmation {
                 }
                 VStack(spacing: 8) {
                     Button(role: .destructive) {
-                        NSApp.stopModal(withCode: .OK)
+                        onAnswer(true)
                     } label: {
                         Label(removeTitle, systemImage: "trash")
                             .frame(maxWidth: .infinity)
@@ -108,7 +128,7 @@ enum QuickUninstallConfirmation {
                     .controlSize(.extraLarge)
                     .keyboardShortcut(.defaultAction)
                     Button {
-                        NSApp.stopModal(withCode: .cancel)
+                        onAnswer(false)
                     } label: {
                         Text(cancelTitle).frame(maxWidth: .infinity)
                     }
