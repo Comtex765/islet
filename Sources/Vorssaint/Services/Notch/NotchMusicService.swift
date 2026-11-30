@@ -53,6 +53,9 @@ final class NotchMusicService: ObservableObject {
     }
     /// An empty reading waiting out a gap between songs; see receive(_:).
     private var gapReading: Reading?
+    private var previewGuard = NotchPreviewGuard()
+    private var heldPreview: Reading?
+    private var previewWork: DispatchWorkItem?
     private var gapWork: DispatchWorkItem?
     private var queueVisible = false
     private var queueRequest: UUID?
@@ -242,6 +245,27 @@ final class NotchMusicService: ObservableObject {
     /// the next reading replaces it at once. Later readings of the gap never
     /// extend the grace period.
     private func receive(_ reading: Reading) {
+        if previewGuard.holds(current: playback, next: reading.playback, now: Date()) {
+            heldPreview = reading
+            // Look again once it has had time to settle: a preview has
+            // stopped by then, a video someone opened is still playing.
+            if previewWork == nil {
+                let requested = generation
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self, self.generation == requested else { return }
+                    self.previewWork = nil
+                    guard let held = self.heldPreview, held.playback?.isPlaying == true else { return }
+                    self.heldPreview = nil
+                    self.receive(held)
+                }
+                previewWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + NotchPreviewGuard.settleSeconds + 0.2, execute: work)
+            }
+            return
+        }
+        previewWork?.cancel()
+        previewWork = nil
+        heldPreview = nil
         // A player that still lists a song when another player's paused song
         // takes its place was paused. During a gap it had left, the song it
         // lists again can be its next one, still loading.

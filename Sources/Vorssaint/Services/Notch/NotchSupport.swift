@@ -2854,16 +2854,37 @@ struct NotchGeometry: Equatable {
     /// Visible rows. The gallery is a page like the app panel, so a preset
     /// shows three rows before any row has to step in; the rest step in whole.
     func sectionRows(count: Int) -> Int {
-        NotchLayout.railRows(count: count,
-                             perRow: sectionColumns,
-                             rowHeight: NotchLayout.sectionTileHeight, spacing: NotchLayout.sectionSpacing, height: pageBudget)
+        let rows = NotchLayout.railRows(count: count,
+                                        perRow: sectionColumns(count: count),
+                                        rowHeight: NotchLayout.sectionTileHeight, spacing: NotchLayout.sectionSpacing,
+                                        height: pageBudget)
+        // The personal gallery shows two rows; more scroll in.
+        return NotchHomeSupport.isEnabled ? min(rows, 2) : rows
+    }
+
+    /// The personal gallery's columns follow its tiles: up to four a row,
+    /// six as three by two. Elsewhere, as many as the width holds.
+    func sectionColumns(count: Int) -> Int {
+        let fitting = sectionColumns
+        guard NotchHomeSupport.isEnabled, count > 0 else { return fitting }
+        let desired = count <= 4 ? count : (count <= 6 ? 3 : 4)
+        return max(1, min(fitting, desired))
     }
 
     func sectionPickerSize(count: Int) -> CGSize {
         let content = min(pageBudget, count == 0 ? NotchLayout.emptyHeight
             : NotchLayout.railHeight(rows: sectionRows(count: count), rowHeight: NotchLayout.sectionTileHeight, spacing: NotchLayout.sectionSpacing))
         let desiredHeight = headerTopInset + headerChromeHeight + content
-        return CGSize(width: expandedWidth, height: min(desiredHeight, screen.height - 48 - quickAccessBottomInset))
+        var width = expandedWidth
+        if NotchHomeSupport.isEnabled, count > 0 {
+            // As wide as its columns, and wide enough for the row beside the camera.
+            let columns = CGFloat(sectionColumns(count: count))
+            let tiles = columns * NotchLayout.sectionTileWidth + (columns - 1) * NotchLayout.sectionSpacing
+                + NotchLayout.sectionIndicatorWidth
+            let row = isNotched ? cameraWidth + 2 * 76 : 0
+            width = min(expandedWidth, max(tiles, row) + NotchLayout.horizontalInset * 2)
+        }
+        return CGSize(width: width, height: min(desiredHeight, screen.height - 48 - quickAccessBottomInset))
     }
 
     func contentSize(for size: CGSize) -> CGSize {

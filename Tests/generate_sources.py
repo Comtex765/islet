@@ -2688,6 +2688,7 @@ def main():
           + declaration(music, "    private func restoreSource()").replace("private func", "func", 1)
           + declaration(music, "    private func acceptsSourceReply(").replace("private func", "func", 1)
           + declaration(music, "    private struct Reading {").replace("private struct", "struct", 1)
+          + "var previewGuard = NotchPreviewGuard()\nvar heldPreview: Reading?\nvar previewWork: DispatchWorkItem?\n"
           + declaration(music, "    private func receive(").replace("private func", "func", 1)
           + declaration(music, "    private func endPlaybackGap()").replace("private func", "func", 1)
           + declaration(music, "    private func apply(").replace("private func", "func", 1)

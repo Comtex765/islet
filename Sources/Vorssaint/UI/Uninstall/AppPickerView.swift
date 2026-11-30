@@ -186,7 +186,8 @@ struct AppPickerView: View {
                 }
                 .padding(.vertical, 3)
             }
-            .frame(height: embedded ? 300 : compact ? 235 : nil)
+            // The uninstaller shows about three apps; the rest scroll.
+            .frame(height: embedded ? 156 : compact ? 235 : nil)
         }
     }
 

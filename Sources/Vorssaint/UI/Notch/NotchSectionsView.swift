@@ -41,7 +41,7 @@ struct NotchSectionsView: View {
     }
 
     private var gallery: some View {
-        let columns = service.geometry.sectionColumns
+        let columns = service.geometry.sectionColumns(count: tileCount)
         let rows = NotchSectionPaging.rows(count: tileCount, columns: columns)
         let visible = service.geometry.sectionRows(count: tileCount)
         let positions = NotchSectionPaging.positions(rows: rows, visible: visible)

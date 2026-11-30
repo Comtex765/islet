@@ -1899,7 +1899,8 @@ final class NotchService: ObservableObject {
 
     private var sectionRowLimits: (rows: Int, visible: Int) {
         let count = sectionTileCount
-        return (NotchSectionPaging.rows(count: count, columns: geometry.sectionColumns), geometry.sectionRows(count: count))
+        return (NotchSectionPaging.rows(count: count, columns: geometry.sectionColumns(count: count)),
+                geometry.sectionRows(count: count))
     }
 
     /// Keyboard moves and search results keep the highlighted tile's row in
@@ -1907,7 +1908,7 @@ final class NotchService: ObservableObject {
     private func revealHighlightedSection() {
         guard let target = highlightedSection, let index = filteredSections.firstIndex(of: target) else { return }
         let limits = sectionRowLimits
-        let row = NotchSectionPaging.revealing(row: index / max(1, geometry.sectionColumns), first: sectionRow,
+        let row = NotchSectionPaging.revealing(row: index / max(1, geometry.sectionColumns(count: sectionTileCount)), first: sectionRow,
                                                rows: limits.rows, visible: limits.visible)
         if row != sectionRow { sectionRow = row }
     }
@@ -1956,7 +1957,7 @@ final class NotchService: ObservableObject {
         }
         let index = highlightedSection.flatMap { sections.firstIndex(of: $0) } ?? 0
         highlightedSection = sections[QuickToolsSupport.gridIndex(after: index, count: sections.count,
-                                                                   flow: .rows(columns: geometry.sectionColumns),
+                                                                   flow: .rows(columns: geometry.sectionColumns(count: sectionTileCount)),
                                                                    direction: direction)]
         return true
     }

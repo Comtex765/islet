@@ -222,3 +222,42 @@ struct NotchTrackChange {
         return text
     }
 }
+
+/// Personal build: a browser's hover preview (YouTube plays a muted video
+/// while the pointer rests on a thumbnail) reports itself as playing, and
+/// would replace the video actually being watched. While a video plays, a
+/// different one from the same browser is held back until it has kept
+/// playing for a few seconds; a preview stops when the pointer leaves.
+struct NotchPreviewGuard {
+    static var isEnabled: Bool { NotchMusicShortcutSupport.isEnabled }
+    static let settleSeconds: TimeInterval = 8
+    static let browsers: Set<String> = [
+        "com.brave.Browser", "com.google.Chrome", "com.apple.Safari", "org.mozilla.firefox",
+        "company.thebrowser.Browser", "com.microsoft.edgemac", "com.operasoftware.Opera",
+        "com.vivaldi.Vivaldi", "app.zen-browser.zen",
+    ]
+
+    private var candidate: String?
+    private var candidateSince: Date?
+
+    /// Whether `next` should wait instead of replacing `current`.
+    mutating func holds(current: NotchPlayback?, next: NotchPlayback?, now: Date) -> Bool {
+        guard Self.isEnabled, let current, current.isPlaying, let next,
+              let app = next.track.appBundleIdentifier, Self.browsers.contains(app),
+              current.track.appBundleIdentifier == app,
+              !NotchPlayback.sameRecording(current, next) else {
+            reset()
+            return false
+        }
+        // Another video that is not playing never replaces one that is.
+        guard next.isPlaying else { return true }
+        let key = [next.track.title, next.track.artist].compactMap { $0 }.joined(separator: "\n")
+        if candidate != key { candidate = key; candidateSince = now; return true }
+        return now.timeIntervalSince(candidateSince ?? now) < Self.settleSeconds
+    }
+
+    mutating func reset() {
+        candidate = nil
+        candidateSince = nil
+    }
+}
