@@ -169,7 +169,10 @@ enum NotchNotificationSupport {
     }
 
     static func dismissesNative(in defaults: UserDefaults = .standard) -> Bool {
-        isEnabled(in: defaults) && defaults.bool(forKey: DefaultsKey.notchDismissNativeNotifications)
+        // The personal build leaves the system banner alone: one moved
+        // aside may never reach Notification Center, which must keep them all.
+        guard !NotchHomeSupport.isEnabled else { return false }
+        return isEnabled(in: defaults) && defaults.bool(forKey: DefaultsKey.notchDismissNativeNotifications)
     }
 
     static func closeAction(in actions: [String], title: String) -> String? {
