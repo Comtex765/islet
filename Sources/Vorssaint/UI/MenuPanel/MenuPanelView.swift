@@ -743,13 +743,13 @@ struct UtilitiesSection: View {
         }
     }
 
-    /// In the island the tiles match Explore's, two to four a row with two
+    /// In the island the tiles keep Explore's height and fill the row, two to four a row with two
     /// rows before scrolling; the menu bar panel keeps three flexible columns.
     @ViewBuilder private func utilityGrid(_ list: [UtilityPanelItem]) -> some View {
         if notchPresentation {
             let columns = NotchLayout.utilityColumns(count: list.count)
             let rows = Int((Double(list.count) / Double(columns)).rounded(.up))
-            let grid = LazyVGrid(columns: Array(repeating: GridItem(.fixed(NotchLayout.sectionTileWidth),
+            let grid = LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: NotchLayout.sectionTileWidth),
                                                                     spacing: NotchLayout.sectionSpacing),
                                                 count: columns),
                                  spacing: NotchLayout.sectionSpacing) {
@@ -764,6 +764,8 @@ struct UtilitiesSection: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            // Clear of the island's rounded bottom corners.
+            .padding(.bottom, 10)
             .onAppear { NotchService.shared.updateAppPanelGridWidth(NotchLayout.gridWidth(columns: columns)) }
             .onChange(of: columns) { _, value in
                 NotchService.shared.updateAppPanelGridWidth(NotchLayout.gridWidth(columns: value))

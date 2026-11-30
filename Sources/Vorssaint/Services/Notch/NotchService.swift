@@ -966,7 +966,6 @@ final class NotchService: ObservableObject {
             if NotchHomeSupport.isEnabled, showingAppPanel, !showingSections, selectedMetric == nil,
                let grid = appPanelGridWidth {
                 result.pageContentWidth = grid + 12
-                result.compactRowWing = 76
             }
         }
         return result
