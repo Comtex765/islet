@@ -13,6 +13,9 @@ struct QuickUninstallStrings {
     let doneFormat: String
     let partialFormat: String
     let dropTitle: String
+    let siblingSummary: String
+    let siblingRemovingFormat: String
+    let siblingDoneFormat: String
 
     static func localized(_ language: AppLanguage) -> QuickUninstallStrings {
         language == .es ? spanish : english
@@ -28,7 +31,10 @@ struct QuickUninstallStrings {
         remove: "Move to Trash",
         doneFormat: "%@ uninstalled · %@ freed",
         partialFormat: "%@ uninstalled, but %d items could not be moved",
-        dropTitle: "Uninstall")
+        dropTitle: "Uninstall",
+        siblingSummary: "The app, its settings, caches and permissions will be moved to the Trash. The Vorssaint you are using is not touched.",
+        siblingRemovingFormat: "Removing %@…",
+        siblingDoneFormat: "%@ removed")
 
     static let spanish = QuickUninstallStrings(
         quickModeTitle: "Desinstalación rápida",
@@ -40,5 +46,8 @@ struct QuickUninstallStrings {
         remove: "Mover a la Papelera",
         doneFormat: "%@ desinstalada · %@ liberados",
         partialFormat: "%@ desinstalada, pero %d elementos no se pudieron mover",
-        dropTitle: "Desinstalar")
+        dropTitle: "Desinstalar",
+        siblingSummary: "La app, sus ajustes, cachés y permisos irán a la Papelera. La Vorssaint que estás usando no se toca.",
+        siblingRemovingFormat: "Quitando %@…",
+        siblingDoneFormat: "%@ quitada")
 }

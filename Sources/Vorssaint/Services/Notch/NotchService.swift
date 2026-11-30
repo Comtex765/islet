@@ -1841,6 +1841,12 @@ final class NotchService: ObservableObject {
     func openExploreExtra(_ extra: NotchExploreExtra) {
         switch extra {
         case .panel(let section): openPanelSection(section)
+        case .utility(let id) where NotchExploreSupport.performsDirectly(id):
+            collapse()
+            DispatchQueue.main.async {
+                if id == "cleaning" { CleaningModeManager.shared.activate() }
+                if id == "commandBar" { CommandBarService.shared.show() }
+            }
         case .utility(let id):
             open(.controls, appPanel: true)
             MenuPanelFocus.shared.showAlone(.utilities, utility: id)

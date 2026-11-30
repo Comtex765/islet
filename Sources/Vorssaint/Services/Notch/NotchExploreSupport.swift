@@ -32,44 +32,61 @@ enum NotchExploreSupport {
         return false
     }
 
+    /// One of the menu panel's utilities: the same ones, in the same order,
+    /// shown while their feature is installed and the panel shows them.
     private struct Utility {
         let id: String
         let feature: AppFeature
         let visibilityKey: String
+        let symbol: String
+        let tint: Color
     }
 
     private static let utilities: [Utility] = [
-        Utility(id: "uninstaller", feature: .uninstaller, visibilityKey: DefaultsKey.panelUtilityUninstaller),
-        Utility(id: "cleaner", feature: .cleaner, visibilityKey: DefaultsKey.panelUtilityCleaner),
-        Utility(id: "homebrew", feature: .homebrew, visibilityKey: DefaultsKey.panelUtilityHomebrew),
-        Utility(id: "appUpdates", feature: .appUpdates, visibilityKey: DefaultsKey.panelUtilityAppUpdates),
-        Utility(id: "cleanURL", feature: .urlCleaner, visibilityKey: DefaultsKey.panelUtilityURLCleaner),
-        Utility(id: "portManager", feature: .portManager, visibilityKey: DefaultsKey.panelUtilityPortManager),
+        Utility(id: "uninstaller", feature: .uninstaller, visibilityKey: DefaultsKey.panelUtilityUninstaller,
+                symbol: "trash", tint: .red),
+        Utility(id: "cleaner", feature: .cleaner, visibilityKey: DefaultsKey.panelUtilityCleaner,
+                symbol: "sparkle", tint: .purple),
+        Utility(id: "cleaning", feature: .cleaningMode, visibilityKey: DefaultsKey.panelUtilityCleaning,
+                symbol: "keyboard", tint: .teal),
+        Utility(id: "homebrew", feature: .homebrew, visibilityKey: DefaultsKey.panelUtilityHomebrew,
+                symbol: "shippingbox", tint: .brown),
+        Utility(id: "appUpdates", feature: .appUpdates, visibilityKey: DefaultsKey.panelUtilityAppUpdates,
+                symbol: "arrow.down.app", tint: .blue),
+        Utility(id: "windowLayout", feature: .windowLayout, visibilityKey: DefaultsKey.panelUtilityWindowLayout,
+                symbol: "rectangle.3.group", tint: .cyan),
+        Utility(id: "commandBar", feature: .commandBar, visibilityKey: DefaultsKey.panelUtilityCommandBar,
+                symbol: "command", tint: .pink),
+        Utility(id: "cleanURL", feature: .urlCleaner, visibilityKey: DefaultsKey.panelUtilityURLCleaner,
+                symbol: "link", tint: .mint),
+        Utility(id: "portManager", feature: .portManager, visibilityKey: DefaultsKey.panelUtilityPortManager,
+                symbol: "network", tint: .indigo),
     ]
+
+    private static func utility(_ id: String) -> Utility? { utilities.first { $0.id == id } }
 
     static func extras(in defaults: UserDefaults = .standard) -> [NotchExploreExtra] {
         let tools = utilities.filter { utility in
             utility.feature.isAvailable(in: defaults)
                 && (defaults.object(forKey: utility.visibilityKey) as? Bool ?? true)
         }.map { NotchExploreExtra.utility($0.id) }
+        // One Utilities tile gathers every tool, so Explore stays short; it
+        // opens them as a grid of their own.
+        let folder: [NotchExploreExtra] = tools.isEmpty ? [] : [.panel(.utilities)]
         let sections = [PanelSectionID.toggles, .keepAwake, .wallpaper]
             .filter(PanelLayout.isVisibleInPanel).map { NotchExploreExtra.panel($0) }
-        return tools + sections + [.settings]
+        return folder + sections + [.settings]
     }
+
+    /// Utilities that act at once instead of opening a page.
+    static func performsDirectly(_ id: String) -> Bool { ["cleaning", "commandBar"].contains(id) }
 
     static func title(_ extra: NotchExploreExtra, language: AppLanguage) -> String {
         let s = L10n.shared.s
         switch extra {
         case .utility(let id):
-            switch id {
-            case "uninstaller": return s.uninstallerName
-            case "cleaner": return s.cleanerName
-            case "homebrew": return s.homebrewName
-            case "appUpdates": return FeatureStrings.appUpdates(language).pageTitle
-            case "cleanURL": return s.urlCleanerName
-            case "portManager": return FeatureStrings.portManager(language).title
-            default: return id
-            }
+            if id == "cleaning" { return s.cleaningMenuItem }
+            return utility(id)?.feature.hubTitle(s, hub: FeatureStrings.hub(language), language: language) ?? id
         case .panel(let section): return section.title(s)
         case .settings: return s.menuSettings
         }
@@ -77,16 +94,7 @@ enum NotchExploreSupport {
 
     static func symbol(_ extra: NotchExploreExtra) -> String {
         switch extra {
-        case .utility(let id):
-            switch id {
-            case "uninstaller": return "trash"
-            case "cleaner": return "sparkle"
-            case "homebrew": return "shippingbox"
-            case "appUpdates": return "arrow.down.app"
-            case "cleanURL": return "link"
-            case "portManager": return "network"
-            default: return "wrench.and.screwdriver"
-            }
+        case .utility(let id): return utility(id)?.symbol ?? "wrench.and.screwdriver"
         case .panel(let section): return section.symbolName
         case .settings: return "gearshape"
         }
@@ -94,16 +102,8 @@ enum NotchExploreSupport {
 
     static func tint(_ extra: NotchExploreExtra) -> Color {
         switch extra {
-        case .utility(let id):
-            switch id {
-            case "uninstaller": return .red
-            case "cleaner": return .purple
-            case "homebrew": return .brown
-            case "appUpdates": return .blue
-            case "cleanURL": return .teal
-            default: return .gray
-            }
-        case .panel: return .orange
+        case .utility(let id): return utility(id)?.tint ?? .gray
+        case .panel(let section): return section == .utilities ? .indigo : .orange
         case .settings: return .gray
         }
     }

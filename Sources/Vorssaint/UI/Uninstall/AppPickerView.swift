@@ -194,7 +194,12 @@ struct AppPickerView: View {
         guard apps.isEmpty, !isLoading else { return }
         isLoading = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let loaded = loadApps()
+            // The uninstaller's search also offers other Vorssaint builds,
+            // which it removes by their own exact names.
+            let loaded = embedded
+                ? (loadApps() + SiblingVorssaintUninstall.installedSiblings())
+                    .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+                : loadApps()
             DispatchQueue.main.async {
                 apps = loaded
                 isLoading = false

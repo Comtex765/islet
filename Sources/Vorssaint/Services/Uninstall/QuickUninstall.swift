@@ -30,6 +30,7 @@ final class QuickUninstall: ObservableObject {
     func start(appURL: URL) -> Bool {
         let uninstaller = AppUninstaller.shared
         guard AppFeature.uninstaller.isAvailable, !uninstaller.isRemoving else { return false }
+        if SiblingVorssaintUninstall.isSibling(appURL) { return startSibling(appURL) }
         if case .done = uninstaller.phase { uninstaller.reset() }
         guard uninstaller.select(appURL: appURL) else {
             if let refusal = uninstaller.refusal {
@@ -104,6 +105,28 @@ final class QuickUninstall: ObservableObject {
         } else {
             uninstaller.removeSelected()
         }
+    }
+
+    /// Another Vorssaint: one confirmation, then its own exact-name removal.
+    private func startSibling(_ url: URL) -> Bool {
+        let text = QuickUninstallStrings.localized(L10n.shared.language)
+        let name = url.deletingPathExtension().lastPathComponent
+        NotchService.shared.collapse()
+        let choice = QuickUninstallConfirmation.ask(
+            name: name, icon: NSWorkspace.shared.icon(forFile: url.path),
+            summary: text.siblingSummary, note: nil, possibleTitle: nil)
+        guard choice.confirmed else { return true }
+        QuickToolHUD.show(icon: "trash", message: String(format: text.siblingRemovingFormat, name))
+        SiblingVorssaintUninstall.uninstall(url) { outcome in
+            if outcome.failed.isEmpty {
+                QuickToolHUD.show(icon: "checkmark.circle", message: String(format: text.siblingDoneFormat, name))
+            } else {
+                QuickToolHUD.show(icon: "exclamationmark.triangle",
+                                  message: String(format: text.partialFormat, name, outcome.failed.count),
+                                  showsFullMessage: true)
+            }
+        }
+        return true
     }
 
     private func watchForCompletion(name: String) {

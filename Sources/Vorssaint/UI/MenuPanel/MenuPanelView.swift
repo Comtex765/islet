@@ -470,6 +470,8 @@ struct MenuPanelView: View {
         // Close the panel first so, if activate() has to show the Accessibility
         // alert, it isn't stranded on top of the still-open panel.
         appDelegate()?.closePopover()
+        // In the island the panel closes with it, so the lock is all that shows.
+        NotchService.shared.collapse()
         CleaningModeManager.shared.activate()
     }
 
@@ -748,6 +750,7 @@ struct UtilitiesSection: View {
         case "appUpdates": showAppUpdatesPanel = true
         case "cleanURL": showURLCleaner = true
         case "portManager": showPortManagerPanel = true
+        case "windowLayout": showWindowLayoutPanel = true
         default: break
         }
     }
