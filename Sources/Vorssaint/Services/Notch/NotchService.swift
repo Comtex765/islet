@@ -2026,7 +2026,8 @@ final class NotchService: ObservableObject {
             highlightTile(at: current == nil ? 0 : (start + step) % count)
             return true
         }
-        highlightTile(at: QuickToolsSupport.gridIndex(after: current ?? 0, count: count,
+        guard let current else { highlightTile(at: 0); return true }
+        highlightTile(at: QuickToolsSupport.gridIndex(after: current, count: count,
                                                       flow: .rows(columns: geometry.sectionColumns(count: count)),
                                                       direction: direction))
         return true
@@ -2213,6 +2214,9 @@ final class NotchService: ObservableObject {
         appPanelHeight = measured
         refreshPresentation()
     }
+
+    /// A field in the island has the keyboard, so its keys are its own.
+    private var typingInPanel: Bool { panel?.firstResponder is NSText }
 
     private var notificationListCount: Int { NotchNotificationService.shared.items.count }
 
@@ -4290,7 +4294,8 @@ final class NotchService: ObservableObject {
                 if self.handleSectionKey(event) { return nil }
                 if self.handleScratchpadKey(event) { return nil }
                 if self.handleClipboardPasteKey(event) { return nil }
-                if self.showingAppPanel, !self.showingSections, let keys = self.appPanelKeyHandler, keys(event) { return nil }
+                if self.showingAppPanel, !self.showingSections, !self.hostedToolOpen,
+                   !self.typingInPanel, let keys = self.appPanelKeyHandler, keys(event) { return nil }
             }
             if event.type == .keyDown, event.window === self.panel, self.selected == .tools, !self.showingAppPanel, !self.showingSections {
                 let launcher = QuickLauncherService.shared
@@ -4434,15 +4439,6 @@ final class NotchService: ObservableObject {
 
     private func bindEvents() {
         subscriptions.removeAll()
-        if NotchHomeSupport.isEnabled, modules.contains(.notifications) {
-            // The list's page grows and shrinks with its messages.
-            NotchNotificationService.shared.objectWillChange.receive(on: DispatchQueue.main)
-                .sink { [weak self] _ in
-                    guard let self, self.expanded, self.selected == .notifications,
-                          !self.showingSections, !self.showingAppPanel else { return }
-                    DispatchQueue.main.async { self.refreshPresentation() }
-                }.store(in: &subscriptions)
-        }
         if modules.contains(.timer) {
             NotchTimerService.shared.$session.removeDuplicates().receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in

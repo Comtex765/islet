@@ -565,8 +565,10 @@ struct NotchSurfaceBackground: View {
 #if compiler(>=6.2)
             if #available(macOS 26, *), showsGlass, presentation.restingBlack < 1 {
                 let shape = NotchBackdropShape(contour: presentation.contour)
+                // The personal build frosts what lies behind, so the menus and
+                // text under the island never read through its pages.
                 Color.clear
-                    .glassEffect(.clear, in: shape)
+                    .glassEffect(NotchHomeSupport.isEnabled ? .regular : .clear, in: shape)
                     .environment(\.appearsActive, true)
                     .materialActiveAppearance(.active)
                     .overlay {
@@ -697,10 +699,13 @@ struct NotchControlSurface: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         Group {
             if glassSurface {
+                // A little more defined in the personal build, over the frost.
+                let fill = NotchHomeSupport.isEnabled ? (selected ? 0.15 : 0.08) : (selected ? 0.11 : 0.045)
+                let edge = NotchHomeSupport.isEnabled ? (selected ? 0.22 : 0.1) : (selected ? 0.16 : 0.065)
                 content
-                    .background(.white.opacity(selected ? 0.11 : 0.045), in: shape)
+                    .background(.white.opacity(fill), in: shape)
                     .overlay {
-                        shape.strokeBorder(.white.opacity(selected ? 0.16 : 0.065), lineWidth: 0.5)
+                        shape.strokeBorder(.white.opacity(edge), lineWidth: 0.5)
                             .allowsHitTesting(false)
                     }
             } else {

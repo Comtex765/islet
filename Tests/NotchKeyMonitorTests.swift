@@ -103,6 +103,8 @@ enum NotchKeyMonitorTests {
         func handleScratchpadKey(_ event: NSEvent) -> Bool { false }
         func handleClipboardPasteKey(_ event: NSEvent) -> Bool { false }
         var appPanelKeyHandler: ((NSEvent) -> Bool)? = nil
+        var hostedToolOpen = false
+        var typingInPanel = false
         func ownsWindow(_ window: Panel?) -> Bool { window === panel }
     }
 

@@ -807,7 +807,13 @@ struct UtilitiesSection: View {
             .onChange(of: columns) { _, value in
                 NotchService.shared.updateAppPanelGridWidth(NotchLayout.gridWidth(columns: value))
             }
-            .onDisappear { NotchService.shared.updateAppPanelGridWidth(nil) }
+            .onDisappear {
+                NotchService.shared.updateAppPanelGridWidth(nil)
+                // A tool opening in the grid's place keeps its own keys,
+                // as the uninstaller's Return for its first match.
+                NotchService.shared.appPanelKeyHandler = nil
+                keyIndex = nil
+            }
         } else {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(items, id: \.self) { item in itemView(item, editing: false) }

@@ -3348,14 +3348,17 @@ enum NotchMusicShortcutSupport {
     static func showsTimeline<Playback>(_ playback: Playback?) -> Bool { playback != nil }
     static let maximumCount = 5
     /// Pages that can be shortcuts: every section but the player itself.
-    static var choices: [NotchModule] { NotchModule.allCases.filter { $0 != .music && $0 != .controls } }
+    /// The personal island has no notifications page to lead to.
+    static var choices: [NotchModule] {
+        NotchModule.allCases.filter { $0 != .music && $0 != .controls && !(isEnabled && $0 == .notifications) }
+    }
 
     /// The chosen pages, in their order, as saved in Settings.
     static func destinations(in defaults: UserDefaults = .standard) -> [NotchModule] {
         guard let saved = defaults.string(forKey: DefaultsKey.notchMusicShortcuts) else { return defaultDestinations }
         var seen = Set<NotchModule>()
         return saved.split(separator: ",").compactMap { NotchModule(rawValue: String($0)) }
-            .filter { seen.insert($0).inserted }
+            .filter { seen.insert($0).inserted && !(isEnabled && $0 == .notifications) }
             .prefix(maximumCount).map { $0 }
     }
 

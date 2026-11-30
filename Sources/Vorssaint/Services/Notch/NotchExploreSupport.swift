@@ -35,18 +35,30 @@ enum NotchUsageRanking {
     static let key = "personalTileUsage"
     static let halfLife: TimeInterval = 14 * 24 * 60 * 60
 
+    /// The standard store's scores, read once: every render of Explore
+    /// sorts by them.
+    private static var cache: [String: [Double]]?
+
+    private static func scores(in defaults: UserDefaults) -> [String: [Double]] {
+        if defaults === UserDefaults.standard, let cache { return cache }
+        let all = defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]
+        if defaults === UserDefaults.standard { cache = all }
+        return all
+    }
+
     static func record(_ id: String, in defaults: UserDefaults = .standard, now: Date = Date()) {
         guard NotchExploreSupport.isEnabled else { return }
-        var all = defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]
+        var all = scores(in: defaults)
         let time = now.timeIntervalSinceReferenceDate
         all[id] = [score(all[id], at: time) + 1, time]
         defaults.set(all, forKey: key)
+        if defaults === UserDefaults.standard { cache = all }
     }
 
     static func sorted<Item>(_ items: [Item], in defaults: UserDefaults = .standard, now: Date = Date(),
                              id: (Item) -> String) -> [Item] {
         guard NotchExploreSupport.isEnabled, items.count > 1 else { return items }
-        let all = defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]
+        let all = scores(in: defaults)
         guard !all.isEmpty else { return items }
         let time = now.timeIntervalSinceReferenceDate
         let scored = items.enumerated().map { (offset: $0.offset, item: $0.element, score: score(all[id($0.element)], at: time)) }
