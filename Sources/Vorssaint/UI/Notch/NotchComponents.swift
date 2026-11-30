@@ -479,6 +479,46 @@ struct NotchBandRow<Leading: View, Trailing: View>: View {
     }
 }
 
+/// The personal island's glass catches the light as the new Siri's orb does:
+/// clear glass that bends what lies behind at its edge, a bright rim along
+/// its lower lip fading out toward the camera, and a soft sheen above it.
+private struct NotchGlassRim: View {
+    let contour: Path
+    let openness: Double
+
+    var body: some View {
+        let box = contour.boundingRect
+        if !box.isNull, box.width > 0, box.height > 24, openness > 0 {
+            let local = contour.offsetBy(dx: -box.minX, dy: -box.minY)
+            ZStack(alignment: .topLeading) {
+                ZStack {
+                    // Centred on the outline and masked to it: the inner half
+                    // shows, a point wide, brightest at the lip.
+                    local.stroke(LinearGradient(stops: [
+                        .init(color: .white.opacity(0), location: 0),
+                        .init(color: .white.opacity(0.06), location: 0.5),
+                        .init(color: .white.opacity(0.22), location: 0.85),
+                        .init(color: .white.opacity(0.5), location: 1),
+                    ], startPoint: .top, endPoint: .bottom), lineWidth: 2)
+                    // The light the lip gathers, low and wide like a horizon.
+                    EllipticalGradient(colors: [.white.opacity(0.11), .white.opacity(0)],
+                                       center: UnitPoint(x: 0.5, y: 1), startRadiusFraction: 0,
+                                       endRadiusFraction: 0.5)
+                        .frame(height: min(44, box.height * 0.22))
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .blendMode(.plusLighter)
+                }
+                .frame(width: box.width, height: box.height)
+                .mask(local)
+                .padding(EdgeInsets(top: box.minY, leading: box.minX, bottom: 0, trailing: 0))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .opacity(openness)
+            .allowsHitTesting(false)
+        }
+    }
+}
+
 /// The native host publishes the same path used by its animated mask. Keeping
 /// this in canvas coordinates avoids scaling the glass's corners independently.
 final class NotchBackdropPresentation: ObservableObject {
@@ -565,19 +605,21 @@ struct NotchSurfaceBackground: View {
 #if compiler(>=6.2)
             if #available(macOS 26, *), showsGlass, presentation.restingBlack < 1 {
                 let shape = NotchBackdropShape(contour: presentation.contour)
-                // The personal build frosts what lies behind, so the menus and
-                // text under the island never read through its pages.
                 Color.clear
-                    .glassEffect(NotchHomeSupport.isEnabled ? .regular : .clear, in: shape)
+                    .glassEffect(.clear, in: shape)
                     .environment(\.appearsActive, true)
                     .materialActiveAppearance(.active)
                     .overlay {
-                        LinearGradient(stops: Self.shade(openness: presentation.openness, contrast: contrast),
+                        LinearGradient(stops: Self.shade(openness: presentation.openness, contrast: contrast,
+                                                         personal: NotchHomeSupport.isEnabled),
                                        startPoint: .top, endPoint: .bottom)
                             .frame(height: presentation.contourBottom)
                             .frame(maxHeight: .infinity, alignment: .top)
                             .mask(shape)
                     }
+                if NotchHomeSupport.isEnabled {
+                    NotchGlassRim(contour: presentation.contour, openness: presentation.openness)
+                }
             }
 #endif
             if showsTranslucent, presentation.restingBlack < 1 {
@@ -592,11 +634,14 @@ struct NotchSurfaceBackground: View {
     /// The dimming over the glass, from the top of the island to its lip. Near
     /// a black strip the lip closes up, so the last frames of a collapse
     /// already match the resting island.
-    static func shade(openness: Double, contrast: ColorSchemeContrast) -> [Gradient.Stop] {
-        (0...64).map { index in
+    static func shade(openness: Double, contrast: ColorSchemeContrast, personal: Bool = false) -> [Gradient.Stop] {
+        // The personal glass stays clear, as the new Siri's, so it keeps a
+        // little more of the dark over what lies behind its pages.
+        let clearing = contrast == .increased ? 0.10 : (personal ? 0.36 : 0.45)
+        return (0...64).map { index in
             let t = Double(index) / 64
             return Gradient.Stop(
-                color: .black.opacity(1 - openness * (contrast == .increased ? 0.10 : 0.45) * pow(t, 2.5)),
+                color: .black.opacity(1 - openness * clearing * pow(t, 2.5)),
                 location: t)
         }
     }
