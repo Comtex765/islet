@@ -31,6 +31,17 @@ struct NotchNotificationsView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if NotchHomeSupport.isEnabled {
+                // One message under another, newest first, each as tall as
+                // its text: nothing cut at the side, and the list scrolls.
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(spacing: 8) {
+                        ForEach(service.items) { item in
+                            NotchNotificationRow(item: item, service: service, text: text, fitsText: true)
+                        }
+                    }
+                    .padding(.bottom, 10)
+                }
             } else {
                 let rows = NotchLayout.railRows(count: service.items.count,
                                                 perRow: NotchLayout.railCapacity(width: size.width, itemWidth: 240, spacing: 8),
@@ -54,10 +65,52 @@ struct NotchClearNotificationsButton: View {
     @ObservedObject private var notifications = NotchNotificationService.shared
     @ObservedObject private var l10n = L10n.shared
 
+    @State private var hovering = false
+
     var body: some View {
-        NotchIconButton(symbol: "trash", title: FeatureStrings.notchNotifications(l10n.language).clearAll,
-                        action: Self.confirmClearAboveIsland)
-            .disabled(notifications.items.isEmpty || notifications.openingID != nil)
+        if NotchHomeSupport.isEnabled {
+            personalClear
+        } else {
+            NotchIconButton(symbol: "trash", title: FeatureStrings.notchNotifications(l10n.language).clearAll,
+                            action: Self.confirmClearAboveIsland)
+                .disabled(notifications.items.isEmpty || notifications.openingID != nil)
+        }
+    }
+
+    /// As Notification Center does it: an ✕ that, under the pointer, opens
+    /// into Clear All, and one click clears every message without asking.
+    private var personalClear: some View {
+        let title = FeatureStrings.notchNotifications(l10n.language).clearAll
+        let disabled = notifications.items.isEmpty || notifications.openingID != nil
+        return Button {
+            NotchNotificationService.shared.clearAll()
+        } label: {
+            Group {
+                if hovering && !disabled {
+                    Text(title)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .padding(.horizontal, 11)
+                        .transition(.opacity)
+                } else {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .frame(width: 26)
+                        .transition(.opacity)
+                }
+            }
+            .frame(height: 26)
+            .foregroundStyle(.white.opacity(hovering ? 0.95 : 0.75))
+            .background(.white.opacity(hovering ? 0.18 : 0.1), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .opacity(disabled ? 0.4 : 1)
+        .onHover { inside in
+            withAnimation(.spring(duration: 0.25, bounce: 0.1)) { hovering = inside }
+        }
+        .help(title)
+        .accessibilityLabel(title)
     }
 
     /// With the system banner dismissed, a banner shown while the island was
@@ -80,6 +133,8 @@ private struct NotchNotificationRow: View {
     let item: NotchSystemNotification
     @ObservedObject var service: NotchNotificationService
     let text: NotchNotificationStrings
+    /// In the list each card is as tall as its message, up to a few lines.
+    var fitsText = false
     @State private var feedback: String?
 
     var body: some View {
@@ -110,15 +165,16 @@ private struct NotchNotificationRow: View {
             if !item.content.subtitle.isEmpty { Text(item.content.subtitle).font(.system(size: 12)).lineLimit(1) }
             if !item.content.body.isEmpty {
                 Text(item.content.body).font(.system(size: 12)).foregroundStyle(.white.opacity(0.8))
+                    .lineLimit(fitsText ? 4 : nil)
                     .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, maxHeight: fitsText ? nil : .infinity, alignment: .topLeading)
             }
             if let message = feedback ?? (service.unavailableID == item.id ? text.unavailable : nil) {
                 Text(message).font(.caption).foregroundStyle(.orange).lineLimit(1)
             }
         }
         .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: fitsText ? nil : .infinity, alignment: .topLeading)
         .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
         .clipped()
         .accessibilityElement(children: .contain)

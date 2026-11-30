@@ -273,6 +273,8 @@ enum NotchLayout {
     /// The shortest the island's app panel gets: its tab row, one row of
     /// utility tiles and its footer.
     static let appPanelMinimumHeight: CGFloat = 230
+    /// The personal notifications list: room for three or four messages.
+    static let notificationListHeight: CGFloat = 380
     /// The personal Utilities grid: two columns up to four tools (2×2),
     /// three up to six, four beyond, with two rows before it scrolls.
     static func utilityColumns(count: Int) -> Int {
@@ -2842,6 +2844,10 @@ struct NotchGeometry: Equatable {
                 // Only the cards a person chose; a short set leaves a short island.
                 contentHeight = min(budget, agentsHeight.map { $0 > 0 ? $0 : NotchLayout.emptyHeight } ?? budget)
             // Lists and previews fill the chosen content budget.
+            case .notifications where NotchHomeSupport.isEnabled && layout != .custom:
+                // The personal inbox is a list read top to bottom, so it
+                // takes a taller page than the preset's.
+                contentHeight = max(budget, NotchLayout.notificationListHeight)
             case .mixer, .calendar, .clipboard, .captures, .files, .notifications, .downloads, .camera, .scratchpad, .watch:
                 contentHeight = budget
             }
