@@ -12,6 +12,53 @@ enum NotchExploreExtra: Hashable {
     case settings
 }
 
+/// Any tile of Explore: one of the island's pages, or another tile.
+enum NotchExploreTile: Hashable {
+    case module(NotchModule)
+    case extra(NotchExploreExtra)
+
+    var usageID: String {
+        switch self {
+        case .module(let module): return "module." + module.rawValue
+        case .extra(.utility(let id)): return "utility." + id
+        case .extra(.panel(let section)): return "panel." + section.rawValue
+        case .extra(.settings): return "settings"
+        }
+    }
+}
+
+/// The personal build puts the tiles used most first, in Explore and in the
+/// Utilities grid. Each use adds a point that halves every two weeks, so a
+/// habit that changes reorders the tiles within days, and ties keep the
+/// usual order.
+enum NotchUsageRanking {
+    static let key = "personalTileUsage"
+    static let halfLife: TimeInterval = 14 * 24 * 60 * 60
+
+    static func record(_ id: String, in defaults: UserDefaults = .standard, now: Date = Date()) {
+        guard NotchExploreSupport.isEnabled else { return }
+        var all = defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]
+        let time = now.timeIntervalSinceReferenceDate
+        all[id] = [score(all[id], at: time) + 1, time]
+        defaults.set(all, forKey: key)
+    }
+
+    static func sorted<Item>(_ items: [Item], in defaults: UserDefaults = .standard, now: Date = Date(),
+                             id: (Item) -> String) -> [Item] {
+        guard NotchExploreSupport.isEnabled, items.count > 1 else { return items }
+        let all = defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]
+        guard !all.isEmpty else { return items }
+        let time = now.timeIntervalSinceReferenceDate
+        let scored = items.enumerated().map { (offset: $0.offset, item: $0.element, score: score(all[id($0.element)], at: time)) }
+        return scored.sorted { $0.score != $1.score ? $0.score > $1.score : $0.offset < $1.offset }.map(\.item)
+    }
+
+    private static func score(_ entry: [Double]?, at time: Double) -> Double {
+        guard let entry, entry.count == 2 else { return 0 }
+        return entry[0] * pow(0.5, max(0, time - entry[1]) / halfLife)
+    }
+}
+
 /// The personal build's Explore: no page the home already offers, the menu
 /// panel's tools as tiles of their own, and Settings, so Explore is the one
 /// menu besides the home page.

@@ -1892,6 +1892,13 @@ final class NotchService: ObservableObject {
 
     var sectionTileCount: Int { filteredSections.count + filteredPanelTiles.count }
 
+    /// Every tile of Explore in the order it shows them: pages first, then
+    /// the rest, or, in the personal build, the most used first.
+    var exploreTiles: [NotchExploreTile] {
+        let tiles = filteredSections.map(NotchExploreTile.module) + filteredPanelTiles.map(NotchExploreTile.extra)
+        return NotchUsageRanking.sorted(tiles, id: \.usageID)
+    }
+
     /// Opens the island at Explore, the one grid with every page and tool.
     func openExplore(toggle: Bool = false) {
         if toggle, expanded, showingSections, !showingCommandBar { collapse(); return }
@@ -1917,7 +1924,14 @@ final class NotchService: ObservableObject {
             sectionQuery = query
             highlightedSection = filteredSections.first
             // A search that finds only tools puts the keyboard on the first.
-            highlightedExtra = highlightedSection == nil && NotchExploreSupport.isEnabled ? filteredPanelTiles.first : nil
+            highlightedExtra = nil
+            // The personal Explore leads with the most used match.
+            if NotchExploreSupport.isEnabled, let first = exploreTiles.first {
+                switch first {
+                case .module(let module): highlightedSection = module
+                case .extra(let extra): highlightedSection = nil; highlightedExtra = extra
+                }
+            }
         }
     }
 
@@ -1954,23 +1968,31 @@ final class NotchService: ObservableObject {
 
     /// Where the keyboard is in Explore: pages first, then the other tiles.
     private var highlightedTileIndex: Int? {
-        if let extra = highlightedExtra, let index = filteredPanelTiles.firstIndex(of: extra) {
-            return filteredSections.count + index
-        }
-        if let target = highlightedSection { return filteredSections.firstIndex(of: target) }
+        let tiles = exploreTiles
+        if let extra = highlightedExtra { return tiles.firstIndex(of: .extra(extra)) }
+        if let target = highlightedSection { return tiles.firstIndex(of: .module(target)) }
         return nil
     }
 
     private func highlightTile(at index: Int) {
-        let sections = filteredSections
-        if index < sections.count {
+        let tiles = exploreTiles
+        guard tiles.indices.contains(index) else { return }
+        switch tiles[index] {
+        case .module(let module):
             highlightedExtra = nil
-            highlightedSection = sections[index]
-        } else {
-            let tiles = filteredPanelTiles
-            guard index - sections.count < tiles.count else { return }
+            highlightedSection = module
+        case .extra(let extra):
             highlightedSection = nil
-            highlightedExtra = tiles[index - sections.count]
+            highlightedExtra = extra
+        }
+    }
+
+    /// Opens an Explore tile, counting the use toward its place.
+    func openExploreTile(_ tile: NotchExploreTile) {
+        NotchUsageRanking.record(tile.usageID)
+        switch tile {
+        case .module(let module): select(module)
+        case .extra(let extra): openExploreExtra(extra)
         }
     }
 
@@ -1986,9 +2008,8 @@ final class NotchService: ObservableObject {
         }
         guard modifiers.isEmpty else { return false }
         if event.keyCode == 36 || event.keyCode == 76 {
-            if let extra = highlightedExtra, filteredPanelTiles.contains(extra) { openExploreExtra(extra) }
-            else if let target = highlightedSection, filteredSections.contains(target) { select(target) }
-            else { highlightTile(at: 0); if let extra = highlightedExtra { openExploreExtra(extra) } else if let target = highlightedSection { select(target) } }
+            if highlightedTileIndex == nil { highlightTile(at: 0) }
+            if let index = highlightedTileIndex { openExploreTile(exploreTiles[index]) }
             return true
         }
         let direction: QuickToolsSupport.GridDirection

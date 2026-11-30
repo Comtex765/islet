@@ -763,8 +763,10 @@ struct UtilitiesSection: View {
 
     /// In the island the tiles keep Explore's height and fill the row, two to four a row with two
     /// rows before scrolling; the menu bar panel keeps three flexible columns.
-    @ViewBuilder private func utilityGrid(_ list: [UtilityPanelItem]) -> some View {
+    @ViewBuilder private func utilityGrid(_ items: [UtilityPanelItem]) -> some View {
         if notchPresentation {
+            // The personal island leads with the tools used most.
+            let list = NotchUsageRanking.sorted(items) { "utility." + $0.rawValue }
             let columns = NotchLayout.utilityColumns(count: list.count)
             let rows = Int((Double(list.count) / Double(columns)).rounded(.up))
             let grid = LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: NotchLayout.sectionTileWidth),
@@ -774,6 +776,7 @@ struct UtilitiesSection: View {
                 ForEach(Array(list.enumerated()), id: \.element) { index, item in
                     itemView(item, editing: false)
                         .environment(\.utilityKeyHighlighted, keyIndex == index)
+                        .environment(\.utilityUsageID, "utility." + item.rawValue)
                         .environment(\.utilityActivation, activation)
                         .id(index)
                 }
@@ -807,7 +810,7 @@ struct UtilitiesSection: View {
             .onDisappear { NotchService.shared.updateAppPanelGridWidth(nil) }
         } else {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                ForEach(list, id: \.self) { item in itemView(item, editing: false) }
+                ForEach(items, id: \.self) { item in itemView(item, editing: false) }
             }
         }
     }
@@ -2270,6 +2273,7 @@ struct UtilityActionButton: View {
     @Environment(\.utilityTileStyle) private var tileStyle
     @Environment(\.utilityKeyHighlighted) private var keyHighlighted
     @Environment(\.utilityActivation) private var activation
+    @Environment(\.utilityUsageID) private var usageID
     @Environment(\.notchPresentation) private var inIsland
 
     var body: some View {
@@ -2395,6 +2399,7 @@ struct UtilityActionButton: View {
     /// system draws app icons, with its name below.
     private var tile: some View {
         Button {
+            if let usageID { NotchUsageRanking.record(usageID) }
             (permissionAction ?? action)()
         } label: {
             VStack(spacing: inIsland ? 6 : 7) {
@@ -2435,7 +2440,10 @@ struct UtilityActionButton: View {
         }
         .buttonStyle(.plain)
         .onChange(of: activation) { _, _ in
-            if keyHighlighted { (permissionAction ?? action)() }
+            if keyHighlighted {
+                if let usageID { NotchUsageRanking.record(usageID) }
+                (permissionAction ?? action)()
+            }
         }
         .onHover { hovering = $0 }
         .help(caption)
@@ -3539,6 +3547,10 @@ private struct UtilityActivationKey: EnvironmentKey {
     static let defaultValue = 0
 }
 
+private struct UtilityUsageIDKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
 extension EnvironmentValues {
     /// Utilities render as square tiles instead of rows.
     var utilityTileStyle: Bool {
@@ -3554,6 +3566,11 @@ extension EnvironmentValues {
     var utilityActivation: Int {
         get { self[UtilityActivationKey.self] }
         set { self[UtilityActivationKey.self] = newValue }
+    }
+    /// What a tap on this tile counts toward in the usage order.
+    var utilityUsageID: String? {
+        get { self[UtilityUsageIDKey.self] }
+        set { self[UtilityUsageIDKey.self] = newValue }
     }
 }
 

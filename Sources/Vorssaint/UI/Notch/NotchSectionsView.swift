@@ -18,6 +18,8 @@ struct NotchSectionsView: View {
     private var sections: [NotchModule] { service.filteredSections }
     private var panelTiles: [NotchExploreExtra] { service.filteredPanelTiles }
     private var tileCount: Int { sections.count + panelTiles.count }
+    /// The personal build orders every tile by use; upstream keeps pages first.
+    private var tiles: [NotchExploreTile] { service.exploreTiles }
     private static let pitch = NotchLayout.sectionTileHeight + NotchLayout.sectionSpacing
 
     var body: some View {
@@ -53,7 +55,12 @@ struct NotchSectionsView: View {
                     HStack(spacing: NotchLayout.sectionSpacing) {
                         ForEach(0..<columns, id: \.self) { column in
                             let index = row * columns + column
-                            if index < sections.count {
+                            if NotchExploreSupport.isEnabled, index < tiles.count {
+                                switch tiles[index] {
+                                case .module(let module): tile(module, visible: shown.contains(row))
+                                case .extra(let extra): panelTile(extra)
+                                }
+                            } else if index < sections.count {
                                 tile(sections[index], visible: shown.contains(row))
                             } else if index < tileCount {
                                 panelTile(panelTiles[index - sections.count])
@@ -109,7 +116,7 @@ struct NotchSectionsView: View {
     private func panelTile(_ extra: NotchExploreExtra) -> some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         let title = NotchExploreSupport.title(extra, language: l10n.language)
-        return Button { service.openExploreExtra(extra) } label: {
+        return Button { service.openExploreTile(.extra(extra)) } label: {
             VStack(spacing: 6) {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(NotchExploreSupport.tint(extra).gradient)
@@ -147,7 +154,9 @@ struct NotchSectionsView: View {
         let highlighted = service.highlightedSection == module
         let current = service.selected == module
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return Button { service.select(module) } label: {
+        return Button {
+            if NotchExploreSupport.isEnabled { service.openExploreTile(.module(module)) } else { service.select(module) }
+        } label: {
             VStack(spacing: 6) {
                 Image(systemName: module.symbol)
                     .font(.system(size: 22, weight: .medium))
