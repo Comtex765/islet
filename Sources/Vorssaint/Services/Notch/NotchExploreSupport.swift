@@ -25,6 +25,9 @@ enum NotchExploreSupport {
     /// Pages Explore leaves out: the home and the shortcuts under its player.
     static func hidesModule(_ module: NotchModule, in defaults: UserDefaults = .standard) -> Bool {
         guard isEnabled else { return false }
+        // Messages arrive in the island and stay in Notification Center;
+        // the island keeps no list of its own to visit.
+        if module == .notifications { return true }
         let home = NotchHomeSupport.home
         if module == home { return true }
         if home == .music, NotchMusicShortcutSupport.isEnabled,

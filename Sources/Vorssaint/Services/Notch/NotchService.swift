@@ -1501,6 +1501,9 @@ final class NotchService: ObservableObject {
     func open(_ module: NotchModule? = nil, pinned: Bool = false, takeFocus: Bool = true,
               appPanel: Bool = false, metric: MetricDetailKind? = nil, feedback: Bool = true, sections: Bool = false) {
         guard NotchSupport.isEnabled(), !suspended else { return }
+        // The personal island has no notifications page: anything leading
+        // there opens home instead.
+        let module = NotchHomeSupport.isEnabled && module == .notifications ? NotchHomeSupport.home : module
         appPanelFromExplore = false
         // The capture controls cover the open page and hold collapsing off, so
         // an island opened now would wait behind them and open by itself once
@@ -2664,7 +2667,11 @@ final class NotchService: ObservableObject {
                 guard let self, self.acceptsSystemFeedback, self.noticeCanPresent, NotchSupport.routes(selectedNotice.event),
                       self.stripNotice == nil || self.stripNotice?.notificationID == id else { return }
                 if self.notice?.notificationID == id { self.dismissNotice() }
-                if result == .unavailable || result == .uncertain { self.open(.notifications) }
+                if result == .unavailable || result == .uncertain {
+                    // Without a list in the island, Notification Center holds it.
+                    if NotchHomeSupport.isEnabled { if self.notice?.notificationID == id { self.dismissNotice() } }
+                    else { self.open(.notifications) }
+                }
             }
             return
         }
