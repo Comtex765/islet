@@ -150,6 +150,14 @@ final class NotchService: ObservableObject {
     @Published private(set) var showingSections = false
     @Published private(set) var sectionQuery = ""
     @Published var highlightedSection: NotchModule? { didSet { revealHighlightedSection() } }
+    /// The keyboard's place on a tool or panel tile of Explore, while it is
+    /// on one instead of a page.
+    @Published var highlightedExtra: NotchExploreExtra? { didSet { revealHighlightedSection() } }
+    /// A tool open inside the Utilities grid, and how to return to the grid.
+    @Published private(set) var hostedToolOpen = false
+    private var closeHostedTool: (() -> Void)?
+    /// Keys for the app panel's own grid while it shows one.
+    var appPanelKeyHandler: ((NSEvent) -> Bool)?
     /// The gallery's first visible row; the rows above it have stepped away.
     @Published private(set) var sectionRow = 0
     @Published private(set) var modules: [NotchModule] = []
@@ -979,6 +987,9 @@ final class NotchService: ObservableObject {
     /// A detail's title, the app panel's, or the island's own with no sections.
     var detailTitle: String {
         // Back from a tool opened in Explore leads to Explore, and says so.
+        if showingAppPanel, hostedToolOpen, NotchExploreSupport.isEnabled {
+            return L10n.shared.s.utilitiesSection
+        }
         if showingAppPanel, appPanelFromExplore, NotchExploreSupport.isEnabled {
             return FeatureStrings.notch(L10n.shared.language).sectionsTitle
         }
@@ -1404,6 +1415,7 @@ final class NotchService: ObservableObject {
         showingSections = false
         sectionQuery = ""
         highlightedSection = nil
+        highlightedExtra = nil
         sectionRow = 0
         inside = false
         _ = endMusicStripHover(leaving: true)
@@ -1498,6 +1510,7 @@ final class NotchService: ObservableObject {
             sectionQuery = ""
             sectionRow = 0
             highlightedSection = destination
+            highlightedExtra = nil
         }
         let metric = metric.flatMap { metricIsAvailable($0) ? $0 : nil }
         let closesCommandBar = showingCommandBar
@@ -1573,6 +1586,7 @@ final class NotchService: ObservableObject {
             showingCommandBar = false
             sectionQuery = ""
             highlightedSection = nil
+            highlightedExtra = nil
             sectionRow = 0
         }
         panel?.acceptsKeyFocus = false
@@ -1841,7 +1855,9 @@ final class NotchService: ObservableObject {
             ? NotchExploreSupport.extras()
             : Self.explorePanelSections.filter(PanelLayout.isVisibleInPanel).map { .panel($0) }
         guard !query.isEmpty else { return all }
-        return all.filter { NotchExploreSupport.title($0, language: L10n.shared.language).lowercased().contains(query) }
+        // While searching, the tools inside Utilities answer by name too.
+        let searched = NotchExploreSupport.isEnabled ? all + NotchExploreSupport.tools() : all
+        return searched.filter { NotchExploreSupport.title($0, language: L10n.shared.language).lowercased().contains(query) }
     }
 
     /// Opens an Explore tile that is not one of the island's pages.
@@ -1870,6 +1886,7 @@ final class NotchService: ObservableObject {
         sectionQuery = ""
         sectionRow = 0
         highlightedSection = selected
+        highlightedExtra = nil
         open(sections: true)
     }
 
@@ -1887,6 +1904,8 @@ final class NotchService: ObservableObject {
         mutatePresentation {
             sectionQuery = query
             highlightedSection = filteredSections.first
+            // A search that finds only tools puts the keyboard on the first.
+            highlightedExtra = highlightedSection == nil && NotchExploreSupport.isEnabled ? filteredPanelTiles.first : nil
         }
     }
 
@@ -1900,6 +1919,7 @@ final class NotchService: ObservableObject {
             // current section's row.
             sectionRow = 0
             highlightedSection = selected
+            highlightedExtra = nil
             open(appPanel: showingAppPanel, metric: selectedMetric, sections: true)
         }
     }
@@ -1913,11 +1933,70 @@ final class NotchService: ObservableObject {
     /// Keyboard moves and search results keep the highlighted tile's row in
     /// view, moving the gallery no further than that row needs.
     private func revealHighlightedSection() {
-        guard let target = highlightedSection, let index = filteredSections.firstIndex(of: target) else { return }
+        guard let index = highlightedTileIndex else { return }
         let limits = sectionRowLimits
         let row = NotchSectionPaging.revealing(row: index / max(1, geometry.sectionColumns(count: sectionTileCount)), first: sectionRow,
                                                rows: limits.rows, visible: limits.visible)
         if row != sectionRow { sectionRow = row }
+    }
+
+    /// Where the keyboard is in Explore: pages first, then the other tiles.
+    private var highlightedTileIndex: Int? {
+        if let extra = highlightedExtra, let index = filteredPanelTiles.firstIndex(of: extra) {
+            return filteredSections.count + index
+        }
+        if let target = highlightedSection { return filteredSections.firstIndex(of: target) }
+        return nil
+    }
+
+    private func highlightTile(at index: Int) {
+        let sections = filteredSections
+        if index < sections.count {
+            highlightedExtra = nil
+            highlightedSection = sections[index]
+        } else {
+            let tiles = filteredPanelTiles
+            guard index - sections.count < tiles.count else { return }
+            highlightedSection = nil
+            highlightedExtra = tiles[index - sections.count]
+        }
+    }
+
+    /// Explore's keys over every tile, the tools and Settings included.
+    private func handleExploreKey(_ event: NSEvent, modifiers: NSEvent.ModifierFlags) -> Bool {
+        let count = sectionTileCount
+        guard count > 0 else { return event.keyCode == 36 || event.keyCode == 76 }
+        let current = highlightedTileIndex
+        if event.keyCode == 48, modifiers.isEmpty || modifiers == .shift {
+            let start = current ?? (modifiers == .shift ? 0 : count - 1)
+            highlightTile(at: (start + (modifiers == .shift ? count - 1 : 1)) % count)
+            return true
+        }
+        guard modifiers.isEmpty else { return false }
+        if event.keyCode == 36 || event.keyCode == 76 {
+            if let extra = highlightedExtra, filteredPanelTiles.contains(extra) { openExploreExtra(extra) }
+            else if let target = highlightedSection, filteredSections.contains(target) { select(target) }
+            else { highlightTile(at: 0); if let extra = highlightedExtra { openExploreExtra(extra) } else if let target = highlightedSection { select(target) } }
+            return true
+        }
+        let direction: QuickToolsSupport.GridDirection
+        switch event.keyCode {
+        case 123 where sectionQuery.isEmpty: direction = .left
+        case 124 where sectionQuery.isEmpty: direction = .right
+        case 125: direction = .down
+        case 126: direction = .up
+        default: return false
+        }
+        guard sectionQuery.isEmpty else {
+            let start = current ?? -1
+            let step = direction == .up ? count - 1 : 1
+            highlightTile(at: current == nil ? 0 : (start + step) % count)
+            return true
+        }
+        highlightTile(at: QuickToolsSupport.gridIndex(after: current ?? 0, count: count,
+                                                      flow: .rows(columns: geometry.sectionColumns(count: count)),
+                                                      direction: direction))
+        return true
     }
 
     /// Rest the gallery on `row`, within the rows it has.
@@ -1935,6 +2014,7 @@ final class NotchService: ObservableObject {
         guard showingSections,
               (panel?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if NotchExploreSupport.isEnabled { return handleExploreKey(event, modifiers: modifiers) }
         if event.keyCode == 48, modifiers.isEmpty || modifiers == .shift {
             highlightedSection = NotchSupport.adjacentModule(to: highlightedSection, modules: filteredSections,
                                                              backwards: modifiers == .shift)
@@ -2101,6 +2181,11 @@ final class NotchService: ObservableObject {
         refreshPresentation()
     }
 
+    func setHostedTool(close: (() -> Void)?) {
+        closeHostedTool = close
+        if hostedToolOpen != (close != nil) { hostedToolOpen = close != nil }
+    }
+
     func updateAppPanelGridWidth(_ width: CGFloat?) {
         guard appPanelGridWidth != width else { return }
         appPanelGridWidth = width
@@ -2117,6 +2202,12 @@ final class NotchService: ObservableObject {
     }
 
     func goBack() {
+        // A tool opened from the Utilities grid steps back to the grid first.
+        if showingAppPanel, hostedToolOpen, let close = closeHostedTool {
+            close()
+            provideHapticFeedback()
+            return
+        }
         if showingAppPanel, appPanelFromExplore {
             openExplore()
             return
@@ -4160,6 +4251,7 @@ final class NotchService: ObservableObject {
                 if self.handleSectionKey(event) { return nil }
                 if self.handleScratchpadKey(event) { return nil }
                 if self.handleClipboardPasteKey(event) { return nil }
+                if self.showingAppPanel, !self.showingSections, let keys = self.appPanelKeyHandler, keys(event) { return nil }
             }
             if event.type == .keyDown, event.window === self.panel, self.selected == .tools, !self.showingAppPanel, !self.showingSections {
                 let launcher = QuickLauncherService.shared

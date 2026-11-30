@@ -10,6 +10,7 @@ struct NotchView: View {
     @ObservedObject private var music = NotchMusicService.shared
     @ObservedObject private var launcher = QuickLauncherService.shared
     @ObservedObject private var updates = UpdateService.shared
+    @ObservedObject private var panelFocus = MenuPanelFocus.shared
     @AppStorage(DefaultsKey.notchLiquidGlassEnabled) private var glass = false
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -417,6 +418,12 @@ struct NotchView: View {
             }
         }
         if band.trailingSectionsButton, NotchHomeSupport.isEnabled { pinToggle }
+        // A section shown alone is customized from here, beside the pin.
+        if showsDetail, service.showingAppPanel, NotchHomeSupport.isEnabled, panelFocus.aloneEditable {
+            NotchIconButton(symbol: "slider.horizontal.3", title: l10n.s.menuEdit) {
+                MenuPanelFocus.shared.requestAloneEditing()
+            }
+        }
     }
 
     /// Keep open, on every page of the personal build.

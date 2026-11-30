@@ -32,6 +32,11 @@ final class MenuPanelFocus: ObservableObject {
     @Published private(set) var showsToolAlone = false
     /// The section shown on its own, while one is.
     @Published private(set) var aloneSection: PanelSectionID?
+    /// The lone section can be customized; the island's top row offers it.
+    @Published var aloneEditable = false
+    /// Asks the lone section to start customizing.
+    @Published private(set) var editRequest = 0
+    func requestAloneEditing() { editRequest += 1 }
     /// A utility Explore asked the Utilities section to open.
     @Published var pendingUtility: String?
     private var serial = 0
@@ -43,6 +48,7 @@ final class MenuPanelFocus: ObservableObject {
         activeMetric = nil
         showsToolAlone = false
         aloneSection = nil
+        aloneEditable = false
         request = MenuPanelFocusRequest(target: .normal, serial: serial)
     }
 
@@ -652,6 +658,9 @@ struct UtilitiesSection: View {
     @AppStorage(DefaultsKey.panelUtilityOrder) private var utilityOrderRaw = ""
     @ObservedObject private var launch = MenuPanelFocus.shared
     @State private var draggingItem: UtilityPanelItem?
+    /// The keyboard's tile in the island's grid, and each Return pressed.
+    @State private var keyIndex: Int?
+    @State private var activation = 0
     var collapsible = true
     var startCleaning: () -> Void
 
@@ -735,11 +744,20 @@ struct UtilitiesSection: View {
             launch.pendingUtility = nil
             openUtility(utility)
         }
+        // In the island, Back from a tool returns to this grid.
+        .onChange(of: isHostingUtility, initial: true) { _, hosting in
+            guard notchPresentation else { return }
+            NotchService.shared.setHostedTool(close: hosting ? { closeHostedTools() } : nil)
+        }
         .onDisappear {
             // Another section, or a metric, replacing this one takes the
             // tool off screen with it; a closed panel does not, and keeps it.
             PanelInteractionState.shared.viewKeepsPopoverOpen = false
             PanelInteractionState.shared.hostedSettingsPage = nil
+            if notchPresentation {
+                NotchService.shared.setHostedTool(close: nil)
+                NotchService.shared.appPanelKeyHandler = nil
+            }
         }
     }
 
@@ -753,15 +771,31 @@ struct UtilitiesSection: View {
                                                                     spacing: NotchLayout.sectionSpacing),
                                                 count: columns),
                                  spacing: NotchLayout.sectionSpacing) {
-                ForEach(list, id: \.self) { item in itemView(item, editing: false) }
+                ForEach(Array(list.enumerated()), id: \.element) { index, item in
+                    itemView(item, editing: false)
+                        .environment(\.utilityKeyHighlighted, keyIndex == index)
+                        .environment(\.utilityActivation, activation)
+                        .id(index)
+                }
             }
             Group {
                 if rows > 2 {
-                    ScrollView(.vertical, showsIndicators: true) { grid }
-                        .frame(height: NotchLayout.sectionTileHeight * 2 + NotchLayout.sectionSpacing)
+                    ScrollViewReader { proxy in
+                        ScrollView(.vertical, showsIndicators: true) { grid }
+                            .onChange(of: keyIndex) { _, index in
+                                guard let index else { return }
+                                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(index) }
+                            }
+                    }
+                    .frame(height: NotchLayout.sectionTileHeight * 2 + NotchLayout.sectionSpacing)
                 } else {
                     grid
                 }
+            }
+            .onAppear { registerGridKeys(count: list.count, columns: columns) }
+            .onChange(of: list) { _, value in
+                keyIndex = nil
+                registerGridKeys(count: value.count, columns: NotchLayout.utilityColumns(count: value.count))
             }
             .frame(maxWidth: .infinity)
             // Clear of the island's rounded bottom corners.
@@ -776,6 +810,56 @@ struct UtilitiesSection: View {
                 ForEach(list, id: \.self) { item in itemView(item, editing: false) }
             }
         }
+    }
+
+    private func closeHostedTools() {
+        showUninstaller = false
+        showCleanerPanel = false
+        showURLCleaner = false
+        showHomebrewPanel = false
+        showAppUpdatesPanel = false
+        showMediaPanel = false
+        showClipboardPanel = false
+        showRecentCapturesPanel = false
+        showWindowLayoutPanel = false
+        showPortManagerPanel = false
+        PanelInteractionState.shared.viewKeepsPopoverOpen = false
+    }
+
+    /// Arrows, Tab and Return move over the island's grid and open a tile.
+    private func registerGridKeys(count: Int, columns: Int) {
+        NotchService.shared.appPanelKeyHandler = { event in
+            handleGridKey(event, count: count, columns: columns)
+        }
+    }
+
+    private func handleGridKey(_ event: NSEvent, count: Int, columns: Int) -> Bool {
+        guard count > 0 else { return false }
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if event.keyCode == 48, modifiers.isEmpty || modifiers == .shift {
+            let backwards = modifiers == .shift
+            let start = keyIndex ?? (backwards ? 0 : count - 1)
+            keyIndex = (start + (backwards ? count - 1 : 1)) % count
+            return true
+        }
+        guard modifiers.isEmpty else { return false }
+        if event.keyCode == 36 || event.keyCode == 76 {
+            if keyIndex == nil { keyIndex = 0 }
+            activation += 1
+            return true
+        }
+        let direction: QuickToolsSupport.GridDirection
+        switch event.keyCode {
+        case 123: direction = .left
+        case 124: direction = .right
+        case 125: direction = .down
+        case 126: direction = .up
+        default: return false
+        }
+        guard let current = keyIndex else { keyIndex = 0; return true }
+        keyIndex = QuickToolsSupport.gridIndex(after: current, count: count, flow: .rows(columns: columns),
+                                               direction: direction)
+        return true
     }
 
     private func openUtility(_ id: String) {
@@ -2184,6 +2268,8 @@ struct UtilityActionButton: View {
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.utilityTileStyle) private var tileStyle
+    @Environment(\.utilityKeyHighlighted) private var keyHighlighted
+    @Environment(\.utilityActivation) private var activation
     @Environment(\.notchPresentation) private var inIsland
 
     var body: some View {
@@ -2339,10 +2425,18 @@ struct UtilityActionButton: View {
             .frame(maxWidth: .infinity)
             .frame(height: inIsland ? NotchLayout.sectionTileHeight : nil)
             .padding(.vertical, inIsland ? 0 : 10)
-            .modifier(UtilityTileSurface(inIsland: inIsland, hovering: hovering))
+            .modifier(UtilityTileSurface(inIsland: inIsland, hovering: hovering || keyHighlighted))
+            .overlay {
+                if keyHighlighted {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.55), lineWidth: 1)
+                }
+            }
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
+        .onChange(of: activation) { _, _ in
+            if keyHighlighted { (permissionAction ?? action)() }
+        }
         .onHover { hovering = $0 }
         .help(caption)
         .accessibilityLabel(title)
@@ -3437,11 +3531,29 @@ private struct UtilityTileStyleKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct UtilityKeyHighlightedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private struct UtilityActivationKey: EnvironmentKey {
+    static let defaultValue = 0
+}
+
 extension EnvironmentValues {
     /// Utilities render as square tiles instead of rows.
     var utilityTileStyle: Bool {
         get { self[UtilityTileStyleKey.self] }
         set { self[UtilityTileStyleKey.self] = newValue }
+    }
+    /// The keyboard is on this tile of the island's grid.
+    var utilityKeyHighlighted: Bool {
+        get { self[UtilityKeyHighlightedKey.self] }
+        set { self[UtilityKeyHighlightedKey.self] = newValue }
+    }
+    /// Counts Returns pressed on the grid; the highlighted tile answers.
+    var utilityActivation: Int {
+        get { self[UtilityActivationKey.self] }
+        set { self[UtilityActivationKey.self] = newValue }
     }
 }
 

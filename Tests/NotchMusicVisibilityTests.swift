@@ -113,6 +113,7 @@ enum NotchMusicVisibilityTests {
         var openedByHover = false
         var sectionQuery = ""
         var highlightedSection: NotchModule?
+        var highlightedExtra: AnyHashable?
         var sectionRow = 0
         var hoverState = NotchHoverState()
         var hoverEmphasized = false

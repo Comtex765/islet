@@ -34,7 +34,7 @@ struct NotchSectionsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onChange(of: sections) { _, visible in
-            if !visible.contains(where: { $0 == service.highlightedSection }) {
+            if service.highlightedExtra == nil, !visible.contains(where: { $0 == service.highlightedSection }) {
                 service.highlightedSection = visible.first
             }
         }
@@ -133,7 +133,10 @@ struct NotchSectionsView: View {
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity)
             .frame(height: NotchLayout.sectionTileHeight)
-            .modifier(NotchControlSurface(cornerRadius: 16))
+            .modifier(NotchControlSurface(cornerRadius: 16, selected: service.highlightedExtra == extra))
+            .overlay {
+                if service.highlightedExtra == extra { shape.strokeBorder(.white.opacity(0.55), lineWidth: 1) }
+            }
             .contentShape(shape)
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 16, lifts: false))

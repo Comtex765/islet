@@ -65,11 +65,17 @@ enum NotchExploreSupport {
 
     private static func utility(_ id: String) -> Utility? { utilities.first { $0.id == id } }
 
-    static func extras(in defaults: UserDefaults = .standard) -> [NotchExploreExtra] {
-        let tools = utilities.filter { utility in
+    /// Every tool the Utilities grid shows, for Explore's search to reach
+    /// directly.
+    static func tools(in defaults: UserDefaults = .standard) -> [NotchExploreExtra] {
+        utilities.filter { utility in
             utility.feature.isAvailable(in: defaults)
                 && (defaults.object(forKey: utility.visibilityKey) as? Bool ?? true)
         }.map { NotchExploreExtra.utility($0.id) }
+    }
+
+    static func extras(in defaults: UserDefaults = .standard) -> [NotchExploreExtra] {
+        let tools = tools(in: defaults)
         // One Utilities tile gathers every tool, so Explore stays short; it
         // opens them as a grid of their own.
         let folder: [NotchExploreExtra] = tools.isEmpty ? [] : [.panel(.utilities)]

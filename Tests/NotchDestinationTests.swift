@@ -108,6 +108,7 @@ enum NotchDestinationContract {
         var sectionQuery = ""
         var sectionRow = 0
         var highlightedSection: NotchModule?
+        var highlightedExtra: AnyHashable?
         var peeking = false
         var pinned = false
         var openedByHover = false

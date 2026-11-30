@@ -200,6 +200,8 @@ enum PanelLayout {
 /// the panel uses this so they all collapse and reorder consistently.
 struct PanelSection<Content: View>: View {
     @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var focus = MenuPanelFocus.shared
+    @Environment(\.notchPresentation) private var inIsland
     private let id: PanelSectionID
     private let title: String
     private let collapsible: Bool
@@ -239,12 +241,29 @@ struct PanelSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            header
+            // Shown alone in the island the top row already says where this
+            // is and offers customizing, so the header returns only to edit.
+            if !aloneInIsland || isEditing { header }
 
             if !collapsible || !collapsed {
                 content(isEditing)
             }
         }
+        .onChange(of: focus.editRequest) { _, _ in
+            if aloneInIsland, supportsEditing, editButtonVisible, !isEditing { toggleEditing() }
+        }
+        .onChange(of: offersEditingInRow, initial: true) { _, offers in
+            if aloneInIsland { focus.aloneEditable = offers }
+        }
+        .onDisappear { if aloneInIsland { focus.aloneEditable = false } }
+    }
+
+    private var aloneInIsland: Bool {
+        NotchHomeSupport.isEnabled && inIsland && focus.showsToolAlone && focus.aloneSection == id
+    }
+
+    private var offersEditingInRow: Bool {
+        aloneInIsland && supportsEditing && editButtonVisible && !isEditing
     }
 
     private var header: some View {
