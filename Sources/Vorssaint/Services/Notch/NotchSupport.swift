@@ -277,6 +277,12 @@ enum NotchLayout {
     static let trackNoticeMaximumWing: CGFloat = 170
     /// The personal notifications list: room for three or four messages.
     static let notificationListHeight: CGFloat = 380
+    /// As tall as the messages it holds, about a hundred points each, up to
+    /// the list's height; an empty inbox takes the empty page's.
+    static func notificationListHeight(count: Int) -> CGFloat {
+        guard count > 0 else { return emptyHeight }
+        return min(notificationListHeight, CGFloat(count) * 100 + CGFloat(count - 1) * 8 + 10)
+    }
     /// The personal Utilities grid: two columns up to four tools (2×2),
     /// three up to six, four beyond, with two rows before it scrolls.
     static func utilityColumns(count: Int) -> Int {
@@ -2313,6 +2319,8 @@ struct NotchGeometry: Equatable {
     /// personal player's row holds the queue on one side and two buttons on
     /// the other, so the island needs no more width for it.
     var compactRowWing: CGFloat?
+    /// Messages in the personal notifications list, which sizes its page.
+    var notificationCount: Int?
     /// The 28-point controls a page that wraps the camera hands the row,
     /// as the player's lyrics and queue toggles while a song plays.
     var pageTrailingControls = 0
@@ -2849,7 +2857,7 @@ struct NotchGeometry: Equatable {
             case .notifications where NotchHomeSupport.isEnabled && layout != .custom:
                 // The personal inbox is a list read top to bottom, so it
                 // takes a taller page than the preset's.
-                contentHeight = max(budget, NotchLayout.notificationListHeight)
+                contentHeight = NotchLayout.notificationListHeight(count: notificationCount ?? 0)
             case .mixer, .calendar, .clipboard, .captures, .files, .notifications, .downloads, .camera, .scratchpad, .watch:
                 contentHeight = budget
             }

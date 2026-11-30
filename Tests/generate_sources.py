@@ -1934,7 +1934,7 @@ def main():
           + declaration(notch, "    private func canHostMascotVisit(").replace("private func", "func", 1)
           + declaration(notch, "    var usesGlassSurface:")
           + declaration(notch, "    var lingeringMusic:")
-          + "var appPanelGridWidth: CGFloat? = nil\n"
+          + "var appPanelGridWidth: CGFloat? = nil\nvar notificationListCount: Int { 0 }\n"
           + declaration(notch, "    var expandedGeometry:").replace("var expandedGeometry", "override var expandedGeometry", 1)
           + declaration(notch, "    private var playerToggleCount:")
           + declaration(notch, "    private func compactMusicTransition(").replace("private func", "func", 1)

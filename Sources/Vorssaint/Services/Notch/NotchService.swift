@@ -972,6 +972,9 @@ final class NotchService: ObservableObject {
             if NotchHomeSupport.isEnabled, selected == .music {
                 result.compactRowWing = 2 * 28 + 6 + NotchBand.cameraClearance + 10
             }
+            if NotchHomeSupport.isEnabled, selected == .notifications {
+                result.notificationCount = notificationListCount
+            }
             result.homeButtonInRow = result.sectionsButtonInRow && selected != NotchHomeSupport.home
                 && NotchHomeSupport.isEnabled && modules.contains(NotchHomeSupport.home)
         } else {
@@ -2186,6 +2189,8 @@ final class NotchService: ObservableObject {
         appPanelHeight = measured
         refreshPresentation()
     }
+
+    private var notificationListCount: Int { NotchNotificationService.shared.items.count }
 
     func setHostedTool(close: (() -> Void)?) {
         closeHostedTool = close
@@ -4401,6 +4406,15 @@ final class NotchService: ObservableObject {
 
     private func bindEvents() {
         subscriptions.removeAll()
+        if NotchHomeSupport.isEnabled, modules.contains(.notifications) {
+            // The list's page grows and shrinks with its messages.
+            NotchNotificationService.shared.objectWillChange.receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    guard let self, self.expanded, self.selected == .notifications,
+                          !self.showingSections, !self.showingAppPanel else { return }
+                    DispatchQueue.main.async { self.refreshPresentation() }
+                }.store(in: &subscriptions)
+        }
         if modules.contains(.timer) {
             NotchTimerService.shared.$session.removeDuplicates().receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in
