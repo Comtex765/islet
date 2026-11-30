@@ -41,8 +41,14 @@ struct NotchNotice: Equatable {
 
     /// The sides this notice takes beside a camera, as its strip draws them.
     func wings(in geometry: NotchGeometry) -> NotchNoticeWings {
-        geometry.noticeWings(preferredWings(
+        let wings = geometry.noticeWings(preferredWings(
             wrapsMessage: NotchNotificationBannerLayout.messageLines(stripHeight: geometry.stripHeight) > 1))
+        // The personal build keeps a new song or video centred on the camera:
+        // both sides as wide, and a long title truncates instead of pulling
+        // the island toward one side.
+        guard NotchHomeSupport.isEnabled, event == .track else { return wings }
+        let side = min(max(wings.leading, wings.trailing), NotchLayout.trackNoticeMaximumWing)
+        return NotchNoticeWings(leading: side, trailing: side)
     }
 
     func preferredWings(wrapsMessage: Bool) -> NotchNoticeWings {

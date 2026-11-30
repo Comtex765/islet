@@ -273,6 +273,8 @@ enum NotchLayout {
     /// The shortest the island's app panel gets: its tab row, one row of
     /// utility tiles and its footer.
     static let appPanelMinimumHeight: CGFloat = 230
+    /// Each side of a new song's notice in the personal build, at most.
+    static let trackNoticeMaximumWing: CGFloat = 170
     /// The personal notifications list: room for three or four messages.
     static let notificationListHeight: CGFloat = 380
     /// The personal Utilities grid: two columns up to four tools (2×2),
