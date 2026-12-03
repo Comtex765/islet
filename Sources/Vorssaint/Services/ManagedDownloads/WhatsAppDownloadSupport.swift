@@ -46,8 +46,17 @@ enum WhatsAppDownloadSupport {
         "pages", "pdf", "ppt", "pptm", "pptx", "rtf", "tex", "txt", "xls", "xlsm", "xlsx",
     ]
 
+    /// The personal build leaves this downloads cleanup out: it never shows,
+    /// schedules or organizes anything, whatever was turned on before. The
+    /// test suite still covers the upstream tool.
+    #if VORSSAINT_PERSONAL
+    static let isRemovedFromBuild = true
+    #else
+    static let isRemovedFromBuild = false
+    #endif
+
     static var isEnabled: Bool {
-        UserDefaults.standard.bool(forKey: DefaultsKey.whatsAppDownloadsEnabled)
+        !isRemovedFromBuild && UserDefaults.standard.bool(forKey: DefaultsKey.whatsAppDownloadsEnabled)
     }
 
     static func sanitizedRetentionDays(_ value: Int) -> Int {

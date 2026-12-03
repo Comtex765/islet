@@ -10,8 +10,10 @@ import UserNotifications
 struct CleanerSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var router = SettingsRouter.shared
-    @AppStorage(DefaultsKey.whatsAppDownloadsEnabled) private var whatsAppEnabled = false
+    @AppStorage(DefaultsKey.whatsAppDownloadsEnabled) private var whatsAppStored = false
     @State private var tool = Tool.system
+
+    private var whatsAppEnabled: Bool { !WhatsAppDownloadSupport.isRemovedFromBuild && whatsAppStored }
 
     private enum Tool: String {
         case system, whatsApp
@@ -90,7 +92,7 @@ struct CleanerView: View {
     private var screenshotAgeDays = CleanerPolicy.defaultScreenshotAgeDays
     @ObservedObject private var scheduler = CleanerScheduler.shared
     @ObservedObject private var whatsAppScheduler = WhatsAppDownloadScheduler.shared
-    @AppStorage(DefaultsKey.whatsAppDownloadsEnabled) private var whatsAppEnabled = false
+    @AppStorage(DefaultsKey.whatsAppDownloadsEnabled) private var whatsAppStored = false
     @AppStorage(DefaultsKey.whatsAppDownloadsAutomaticEnabled) private var whatsAppAutomatic = false
     @AppStorage(DefaultsKey.whatsAppDownloadsLastCleanup) private var whatsAppLastCleanup = 0.0
     @AppStorage(DefaultsKey.whatsAppDownloadsLastCleanupCount) private var whatsAppLastCount = 0
@@ -283,11 +285,11 @@ struct CleanerView: View {
             }
             scheduleCard
             screenshotsCard
-            if !compact, !whatsAppEnabled { whatsAppOptInCard }
+            if !compact, !whatsAppStored, !WhatsAppDownloadSupport.isRemovedFromBuild { whatsAppOptInCard }
             // The Settings page has its own full tool for these downloads;
             // the panel gets this one-line home so the feature is findable
             // without opening Settings.
-            if compact, whatsAppEnabled { whatsAppCard }
+            if compact, whatsAppStored, !WhatsAppDownloadSupport.isRemovedFromBuild { whatsAppCard }
             if !permissions.fullDiskAccess {
                 FullDiskAccessNote(compact: compact).frame(maxWidth: 380)
             }
@@ -351,7 +353,7 @@ struct CleanerView: View {
 
     private var whatsAppOptInCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Toggle(whatsAppStrings.title, isOn: $whatsAppEnabled)
+            Toggle(whatsAppStrings.title, isOn: $whatsAppStored)
                 .font(.system(size: 12, weight: .medium))
             Text(whatsAppStrings.hubDescription)
                 .font(.caption2)

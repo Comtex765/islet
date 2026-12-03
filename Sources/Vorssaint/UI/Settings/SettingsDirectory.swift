@@ -537,10 +537,11 @@ enum SettingsDirectory {
                                                  FeatureStrings.appUpdates(language).appStoreBadge,
                                                  s.homebrewName]),
                 SettingsDirectoryItem(page: .cleaner, title: s.cleanerName, icon: "sparkles",
-                                      keywords: [s.cleanerScheduleTitle,
-                                                 FeatureStrings.whatsAppDownloads(language).title,
-                                                 FeatureStrings.whatsAppDownloads(language).automatic,
-                                                 FeatureStrings.whatsAppDownloads(language).fileTypes]),
+                                      keywords: [s.cleanerScheduleTitle]
+                                        + (WhatsAppDownloadSupport.isRemovedFromBuild ? [] : [
+                                            FeatureStrings.whatsAppDownloads(language).title,
+                                            FeatureStrings.whatsAppDownloads(language).automatic,
+                                            FeatureStrings.whatsAppDownloads(language).fileTypes])),
                 SettingsDirectoryItem(page: .homebrew, title: s.homebrewName, icon: "shippingbox"),
                 SettingsDirectoryItem(page: .uninstaller, title: s.uninstallerName, icon: "trash",
                                       keywords: [s.uninstallerCommandBarToggle, s.uninstallerWatchTrashToggle]),
