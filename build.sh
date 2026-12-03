@@ -569,6 +569,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/EventTimestamp.swift
         Sources/Vorssaint/Services/OwnKeyEvent.swift
         Sources/Vorssaint/Services/ScrollWheelSupport.swift
+        Sources/Vorssaint/Services/ScrollZoomKeys.swift
         Sources/Vorssaint/Services/HorizontalWheelScrolling.swift
         Sources/Vorssaint/Services/SmoothScrollSupport.swift
         Sources/Vorssaint/Services/MouseAcceleration/MouseAccelerationSupport.swift

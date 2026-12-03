@@ -395,6 +395,13 @@ final class ScrollInverter: ObservableObject {
         let delta = ScrollWheelSupport.zoomDelta(action.delta, axis: action.axis,
                                                   invertVertical: direction.invertVertical,
                                                   invertHorizontal: direction.invertHorizontal)
+        // The personal build zooms with the app's own Command-= and Command-−.
+        if ScrollZoomKeys.isEnabled {
+            pinchZoomLock.withLock { endPinchZoomLocked() }
+            ScrollZoomKeys.shared.receive(delta: delta,
+                                          continuous: event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0)
+            return true
+        }
         return pinchZoomLock.withLock {
             guard zoomState.accepts(direction.zoom) else { return false }
             postPinchZoomLocked(delta, modifier: action.modifier, at: event.location)
