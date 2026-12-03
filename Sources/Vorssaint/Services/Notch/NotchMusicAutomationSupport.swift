@@ -15,6 +15,9 @@ struct NotchMusicAutomationCapabilities: Equatable {
     /// Some players' read-only answer to whether the songs playing can be
     /// shuffled at all. Players that do not declare it always can.
     var shuffleAllowed: UInt32?
+    /// The player's own volume, 0 to 100, a writable integer of the
+    /// application, as Music and Spotify declare it.
+    var soundVolume: UInt32?
 
     var canToggle: Bool { commands["playpause"] != nil || (commands["play"] != nil && commands["pause"] != nil) }
 
@@ -72,6 +75,7 @@ private final class MusicDictionaryReader: NSObject, XMLParserDelegate {
     private var seenPosition = false
     private var seenShuffle = false
     private var seenShuffleAllowed = false
+    private var seenSoundVolume = false
     private let names: Set<String> = ["playpause", "play", "pause", "next track", "previous track"]
     /// Players call it "shuffling" or "shuffle enabled". A read-only
     /// "shuffling enabled" says whether shuffle is offered at all.
@@ -118,6 +122,15 @@ private final class MusicDictionaryReader: NSObject, XMLParserDelegate {
             guard !seenShuffle, attributes["access"] == nil || attributes["access"] == "rw",
                   let property = code(attributes["code"]), attributes["type"] == "boolean" else { result.shuffle = nil; return }
             result.shuffle = property
+        }
+        if element == "property", attributes["name"] == "sound volume",
+           let depth = applicationDepth, path.count == depth + 1 {
+            defer { seenSoundVolume = true }
+            guard !seenSoundVolume, attributes["access"] == nil || attributes["access"] == "rw",
+                  let property = code(attributes["code"]), attributes["type"] == "integer" else {
+                result.soundVolume = nil; return
+            }
+            result.soundVolume = property
         }
         if element == "property", attributes["name"] == "shuffling enabled",
            let depth = applicationDepth, path.count == depth + 1 {

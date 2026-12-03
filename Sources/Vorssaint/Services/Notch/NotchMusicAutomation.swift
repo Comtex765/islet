@@ -118,6 +118,35 @@ enum NotchMusicAutomation {
         return (reply.paramDescriptor(forKeyword: keyErrorNumber)?.int32Value ?? 0) == 0
     }
 
+    /// Reads the player's own volume with nil, or sets it, 0 to 100.
+    static func soundVolumeEvent(_ level: Int?, capabilities: NotchMusicAutomationCapabilities,
+                                 pid: Int32) -> NSAppleEventDescriptor? {
+        guard pid > 0, let code = capabilities.soundVolume,
+              let event = propertyEvent(level == nil ? kAEGetData : kAESetData, code: code,
+                                        address: NSAppleEventDescriptor(processIdentifier: pid)) else { return nil }
+        if let level { event.setParam(NSAppleEventDescriptor(int32: Int32(min(100, max(0, level)))), forKeyword: keyAEData) }
+        return event
+    }
+
+    /// The level the player's own window shows; nil when it cannot be asked.
+    static func soundVolume(of availability: Availability) -> Int? {
+        guard availability.target.isCurrent, access(to: availability.target) == .granted,
+              let event = soundVolumeEvent(nil, capabilities: availability.capabilities, pid: availability.target.pid),
+              let reply = try? event.sendEvent(options: [.waitForReply, .neverInteract, .dontRecord], timeout: 1),
+              (reply.paramDescriptor(forKeyword: keyErrorNumber)?.int32Value ?? 0) == 0,
+              let value = reply.paramDescriptor(forKeyword: keyDirectObject)?.coerce(toDescriptorType: typeSInt32)
+        else { return nil }
+        let level = Int(value.int32Value)
+        return (0...100).contains(level) ? level : nil
+    }
+
+    static func setSoundVolume(_ level: Int, availability: Availability) -> Bool {
+        guard availability.target.isCurrent, access(to: availability.target) == .granted,
+              let event = soundVolumeEvent(level, capabilities: availability.capabilities, pid: availability.target.pid),
+              let reply = try? event.sendEvent(options: [.waitForReply, .neverInteract, .dontRecord], timeout: 1) else { return false }
+        return (reply.paramDescriptor(forKeyword: keyErrorNumber)?.int32Value ?? 0) == 0
+    }
+
     /// Gets or sets one property of the application itself.
     private static func propertyEvent(_ eventID: AEEventID, code: UInt32,
                                       address: NSAppleEventDescriptor) -> NSAppleEventDescriptor? {

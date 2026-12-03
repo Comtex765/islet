@@ -46,6 +46,8 @@ struct NotchMixerView: View {
             if showingOptions {
                 NotchMixerOptions(editingVolumeID: $editingVolumeID)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if NotchHomeSupport.isEnabled {
+                list
             } else {
                 HStack(alignment: .top, spacing: 10) {
                     NotchMasterFader(height: faderHeight, editingVolumeID: $editingVolumeID)
@@ -120,6 +122,91 @@ struct NotchMixerView: View {
                         },
                         sideways: true))
                     .help(app.name + "\n" + FeatureStrings.mixer(l10n.language).arrange)
+            }
+        }
+    }
+
+    // MARK: Personal lines
+
+    /// Two to a row where the island is wide enough for a readable line.
+    private var lineColumns: Int { size.width >= 520 ? 2 : 1 }
+
+    private func columns(_ count: Int) -> [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: count)
+    }
+
+    /// The personal mixer: horizontal lines in two groups, the Mac, whose
+    /// level is the one the volume keys move, with its microphone, and the
+    /// apps on top of it, so nothing scrolls sideways and each number says
+    /// which volume it is.
+    private var list: some View {
+        let text = NotchMixerListStrings.localized(l10n.language)
+        return ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 10) {
+                group(text.macTitle, caption: text.macCaption) {
+                    LazyVGrid(columns: columns(showsMicrophone ? lineColumns : 1), spacing: 8) {
+                        NotchMixerOutputLine(editingVolumeID: $editingVolumeID)
+                        if showsMicrophone { NotchMixerMicrophoneLine(editingVolumeID: $editingVolumeID) }
+                    }
+                }
+                group(text.appsTitle, caption: text.appsCaption) { appLines }
+            }
+            .padding(.bottom, 8)
+        }
+        .onAppear { if !preview { NotchPlayerVolume.shared.start() } }
+        .onDisappear { NotchPlayerVolume.shared.stop() }
+    }
+
+    private func group<Content: View>(_ title: String, caption: String,
+                                      @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(title.uppercased())
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundStyle(.white.opacity(0.55))
+                Text(caption)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.35))
+                    .lineLimit(1)
+            }
+            .padding(.leading, 4)
+            content()
+        }
+    }
+
+    @ViewBuilder private var appLines: some View {
+        if !AppVolumeMixer.isSupported {
+            NotchEmptyView(symbol: NotchModule.mixer.symbol, message: l10n.s.mixerUnavailable).frame(height: 90)
+        } else if mixer.needsPermission {
+            permission
+        } else if apps.isEmpty {
+            NotchEmptyView(symbol: NotchModule.mixer.symbol, message: l10n.s.mixerEmpty).frame(height: 90)
+        } else {
+            let apps = apps
+            let ids = apps.compactMap(\.persistenceID)
+            LazyVGrid(columns: columns(lineColumns), spacing: 8) {
+                ForEach(apps) { app in
+                    NotchMixerAppLine(app: app, editingVolumeID: $editingVolumeID,
+                                      isPinned: arrangement.isPinned(app.persistenceID),
+                                      togglePin: { updateArrangement { $0.togglePin(app.persistenceID ?? "") } },
+                                      moveBack: moveAction(for: app, offset: -1, ids: ids),
+                                      moveForward: moveAction(for: app, offset: 1, ids: ids))
+                        .modifier(MixerAppReorderModifier(
+                            id: app.persistenceID,
+                            icon: ResponsibleProcess.icon(for: app.ownerPid, pointSize: 32),
+                            draggingID: $draggingAppID,
+                            target: $dropTarget,
+                            dragChanged: { NotchService.shared.fileDragChanged($0, internalDrag: true) },
+                            canMove: { source, target in
+                                ids.contains(source) && ids.contains(target)
+                                    && arrangement.isPinned(source) == arrangement.isPinned(target)
+                            },
+                            move: { source, target, after in
+                                updateArrangement { $0.move(source, to: target, after: after, visibleIDs: ids) }
+                            },
+                            sideways: lineColumns > 1))
+                }
             }
         }
     }
@@ -629,7 +716,31 @@ private struct NotchAppFader: View {
         .accessibilityLabel("\(strings.actions): \(app.name)")
     }
 
-    @ViewBuilder private var actions: some View {
+    private var actions: some View {
+        NotchMixerAppActions(app: app, isPinned: isPinned, togglePin: togglePin,
+                             moveBack: moveBack, moveForward: moveForward)
+    }
+}
+
+/// An app's actions, the same in the desk's columns and the personal lines:
+/// pin and move it, let a call app be controlled, route it, reset, hide.
+private struct NotchMixerAppActions: View {
+    let app: MixerApp
+    let isPinned: Bool
+    let togglePin: () -> Void
+    let moveBack: (() -> Void)?
+    let moveForward: (() -> Void)?
+    @ObservedObject private var mixer = AppVolumeMixer.shared
+    @ObservedObject private var l10n = L10n.shared
+    private var strings: MixerFeatureStrings { FeatureStrings.mixer(l10n.language) }
+    private var sharingStrings: MixerScreenSharingStrings { .localized(l10n.language) }
+    private var percent: Int { MixerRoutingSupport.displayPercent(forVolume: app.volume) }
+
+    var body: some View {
+        content
+    }
+
+    @ViewBuilder private var content: some View {
         if app.persistenceID != nil {
             Button(action: togglePin) {
                 Label(isPinned ? strings.unpin : strings.pinFirst, systemImage: isPinned ? "pin.slash" : "pin")
@@ -683,5 +794,261 @@ private struct NotchAppFader: View {
                                          for: app)
             }
         )
+    }
+}
+
+// MARK: - Personal lines
+
+/// One thin, rounded line of level, as the personal mixer draws them all.
+private enum NotchMixerLine {
+    static let trackThickness: CGFloat = 6
+    static let sliderHeight: CGFloat = 16
+    static let iconSide: CGFloat = 24
+
+    static func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 9) { content() }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .modifier(NotchControlSurface(cornerRadius: 12))
+    }
+
+    static func symbolButton(_ symbol: String, tint: Color, label: String,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(tint)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: iconSide, height: iconSide)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(NotchButtonStyle(cornerRadius: 7))
+        .accessibilityLabel(label)
+    }
+}
+
+/// The Mac's output: the level the volume keys move, its device and mute.
+private struct NotchMixerOutputLine: View {
+    @Binding var editingVolumeID: String?
+    @ObservedObject private var mixer = AppVolumeMixer.shared
+    @ObservedObject private var l10n = L10n.shared
+    private var level: Double? { mixer.systemOutputVolume.map { mixer.systemOutputMuted == true ? 0 : $0 } }
+    private var muted: Bool { mixer.systemOutputMuted == true }
+    private var deviceName: String {
+        mixer.outputDevices.first(where: { $0.uid == mixer.currentOutputDeviceUID })?.name ?? l10n.s.mixerOutputUnavailable
+    }
+
+    private func adjust(volume: Double? = nil, muted: Bool? = nil) {
+        NotchService.shared.noteOwnLevelAdjustment(.volume)
+        mixer.requestOutputAdjustment(volume: volume, muted: muted)
+    }
+
+    var body: some View {
+        NotchMixerLine.card {
+            NotchMixerLine.symbolButton(muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                                        tint: muted ? .red : .white,
+                                        label: muted ? l10n.s.actionUnmute : l10n.s.actionMute) {
+                if let muted = mixer.systemOutputMuted { adjust(muted: !muted) }
+            }
+            .disabled(!mixer.canToggleOutputMute)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(deviceName).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if let level {
+                        NotchEditablePercent(percent: MixerRoutingSupport.displayPercent(forVolume: level), maximum: 100,
+                                             editorID: "notch-line-output", editingID: $editingVolumeID,
+                                             label: l10n.s.mixerSystemOutputTitle, tint: .white.opacity(0.8),
+                                             height: 16) { adjust(volume: $0) }
+                    }
+                }
+                if let level {
+                    NotchLevelSlider(value: Binding(get: { level }, set: { adjust(volume: $0) }),
+                                     label: l10n.s.mixerSystemOutputTitle,
+                                     trackThickness: NotchMixerLine.trackThickness, easesChanges: true)
+                        .frame(height: NotchMixerLine.sliderHeight)
+                } else {
+                    Text(l10n.s.mixerOutputUnavailable).font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .help(l10n.s.mixerSystemOutputTitle + ": " + deviceName)
+    }
+}
+
+/// The microphone, the same line: its mute and its level.
+private struct NotchMixerMicrophoneLine: View {
+    @Binding var editingVolumeID: String?
+    @ObservedObject private var input = AudioInputDeviceManager.shared
+    @ObservedObject private var micMute = MicMuteService.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        NotchMixerLine.card {
+            if AppFeature.micMute.isAvailable {
+                NotchMixerLine.symbolButton(micMute.controlSymbol, tint: micMute.isMuted ? .red : .white,
+                                            label: micMute.isMuted ? l10n.s.micUnmuteName : l10n.s.micMuteName,
+                                            action: micMute.toggle)
+            } else {
+                Image(systemName: input.inputVolume == 0 ? "mic.slash.fill" : "mic.fill")
+                    .font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                    .frame(width: NotchMixerLine.iconSide, height: NotchMixerLine.iconSide)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(l10n.s.mixerInputTitle).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if let volume = input.inputVolume {
+                        let valueLabel = MixerRoutingSupport.inputPercentText(forVolume: volume)
+                        NotchEditablePercent(percent: MixerRoutingSupport.displayPercent(forVolume: volume), maximum: 100,
+                                             editorID: "notch-line-microphone", editingID: $editingVolumeID,
+                                             label: l10n.s.mixerInputTitle, valueLabel: valueLabel, inputVolume: volume,
+                                             tint: .white.opacity(0.8), height: 16) { input.setInputVolume($0) }
+                            .disabled(micMute.isMuted)
+                    }
+                }
+                if let volume = input.inputVolume {
+                    NotchLevelSlider(value: Binding(get: { volume }, set: { input.setInputVolume($0) }),
+                                     label: l10n.s.mixerInputTitle, trackThickness: NotchMixerLine.trackThickness,
+                                     valueLabel: MixerRoutingSupport.inputPercentText(forVolume: volume))
+                        .frame(height: NotchMixerLine.sliderHeight)
+                        .disabled(micMute.isMuted)
+                }
+            }
+        }
+        .help(micMute.warning?.message ?? l10n.s.mixerInputTitle)
+    }
+}
+
+/// One app as a line: its icon, name and level over a thin bar, its mute and
+/// menu at the end. A player that answers for its own volume, as Music does,
+/// shows that one, so the line and the player's slider always agree; other
+/// apps show Vorssaint's level for them, on top of the Mac's.
+private struct NotchMixerAppLine: View {
+    let app: MixerApp
+    @Binding var editingVolumeID: String?
+    let isPinned: Bool
+    let togglePin: () -> Void
+    let moveBack: (() -> Void)?
+    let moveForward: (() -> Void)?
+    @ObservedObject private var mixer = AppVolumeMixer.shared
+    @ObservedObject private var player = NotchPlayerVolume.shared
+    @ObservedObject private var l10n = L10n.shared
+    private var text: NotchMixerListStrings { .localized(l10n.language) }
+    private var sharingStrings: MixerScreenSharingStrings { .localized(l10n.language) }
+    private var playerLevel: Double? { player.pid == app.ownerPid ? player.volume : nil }
+    private var percent: Int { MixerRoutingSupport.displayPercent(forVolume: playerLevel ?? app.volume) }
+    private var boosting: Bool { playerLevel == nil && percent > 100 }
+    private var muted: Bool { app.volume <= 0.001 }
+    private var routed: Bool { !app.isBypassed && app.selectedOutputDeviceUID != nil }
+    private var routeDescription: String {
+        if app.outputDeviceUnavailable { return l10n.s.mixerOutputFallback }
+        return mixer.outputDevices.first(where: { $0.uid == app.selectedOutputDeviceUID })?.name
+            ?? l10n.s.mixerOutputUnavailable
+    }
+
+    private func setLevel(_ value: Double) {
+        if playerLevel != nil { player.set(value) } else { mixer.setVolume(value, for: app) }
+    }
+
+    var body: some View {
+        NotchMixerLine.card {
+            icon
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(app.name).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                    if isPinned {
+                        Image(systemName: "pin.fill").font(.system(size: 7)).foregroundStyle(.secondary)
+                            .accessibilityLabel(FeatureStrings.mixer(l10n.language).pinFirst)
+                    }
+                    if playerLevel != nil {
+                        Text(text.ownVolume).font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.4))
+                            .lineLimit(1).help(text.ownVolumeHelp)
+                    }
+                    Spacer(minLength: 4)
+                    if !app.isBypassed {
+                        NotchEditablePercent(percent: percent,
+                                             maximum: playerLevel == nil ? Int(AppVolumeMixer.maxVolume * 100) : 100,
+                                             editorID: "notch-line-app:\(app.id)", editingID: $editingVolumeID,
+                                             label: app.name, tint: boosting ? .orange : .white.opacity(0.8),
+                                             boosting: boosting, height: 16) { setLevel($0) }
+                    }
+                }
+                if app.isBypassed {
+                    Text(app.supportsVolumeOverride ? sharingStrings.protectedCaption : l10n.s.mixerBypassedCaption)
+                        .font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1)
+                        .frame(height: NotchMixerLine.sliderHeight)
+                } else {
+                    NotchLevelSlider(value: Binding(get: { playerLevel ?? app.volume }, set: { setLevel($0) }),
+                                     label: app.name,
+                                     range: playerLevel == nil ? 0...AppVolumeMixer.maxVolume : 0...1,
+                                     tint: boosting ? .orange : .white,
+                                     trackThickness: NotchMixerLine.trackThickness,
+                                     marker: playerLevel == nil ? 1 : nil, valueLabel: "\(percent)%")
+                        .frame(height: NotchMixerLine.sliderHeight)
+                }
+            }
+            if !app.isBypassed {
+                NotchMixerLine.symbolButton(muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                                            tint: muted ? .red : .white.opacity(0.6),
+                                            label: muted ? l10n.s.actionUnmute : l10n.s.actionMute) {
+                    mixer.toggleMute(app)
+                }
+            }
+            if app.persistenceID != nil || !app.isBypassed { menu }
+        }
+        .help(app.supportsVolumeOverride && !app.isBypassed ? sharingStrings.sharingWarning : app.name)
+        .contextMenu { actions }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(app.name)
+        .accessibilityValue("\(percent)%")
+    }
+
+    private var actions: some View {
+        NotchMixerAppActions(app: app, isPinned: isPinned, togglePin: togglePin,
+                             moveBack: moveBack, moveForward: moveForward)
+    }
+
+    private var icon: some View {
+        Image(nsImage: ResponsibleProcess.icon(for: app.ownerPid, pointSize: 32))
+            .resizable()
+            .frame(width: NotchMixerLine.iconSide, height: NotchMixerLine.iconSide)
+            .overlay(alignment: .bottomTrailing) {
+                if app.isPlaying {
+                    Circle().fill(.green).frame(width: 7, height: 7)
+                        .overlay(Circle().stroke(.black, lineWidth: 1.2))
+                        .offset(x: 2, y: 2)
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if routed {
+                    Image(systemName: app.outputDeviceUnavailable ? "exclamationmark.triangle.fill" : "arrow.triangle.branch")
+                        .font(.system(size: 6, weight: .bold))
+                        .foregroundStyle(app.outputDeviceUnavailable ? Color.orange : Color.white)
+                        .frame(width: 11, height: 11)
+                        .background(.black, in: Circle())
+                        .offset(x: -3, y: 2)
+                        .help(routeDescription)
+                        .accessibilityLabel(routeDescription)
+                }
+            }
+    }
+
+    private var menu: some View {
+        Menu { actions } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.6))
+                .frame(width: 18, height: NotchMixerLine.iconSide)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(FeatureStrings.mixer(l10n.language).actions)
+        .accessibilityLabel("\(FeatureStrings.mixer(l10n.language).actions): \(app.name)")
     }
 }
