@@ -16,7 +16,7 @@ struct NotchMixerListStrings {
 
     static let english = NotchMixerListStrings(
         macTitle: "Mac",
-        macCaption: "The volume keys move this one",
+        macCaption: "The volume keys move the output",
         appsTitle: "Apps",
         appsCaption: "Each one on top of the Mac’s volume",
         ownVolume: "its own volume",
@@ -24,7 +24,7 @@ struct NotchMixerListStrings {
 
     static let spanish = NotchMixerListStrings(
         macTitle: "Mac",
-        macCaption: "Las teclas de volumen mueven este",
+        macCaption: "Las teclas de volumen mueven la salida",
         appsTitle: "Apps",
         appsCaption: "Cada una sobre el volumen del Mac",
         ownVolume: "su propio volumen",
