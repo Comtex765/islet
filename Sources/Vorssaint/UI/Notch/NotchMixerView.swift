@@ -804,15 +804,15 @@ private struct NotchMixerAppActions: View {
 // MARK: - Personal lines
 
 /// The look every personal line shares: a row in a glass panel, a name and
-/// its level over a thin bar that swells once the wheel will move it.
+/// its level over a thin bar with a knob to take hold of. The wheel only
+/// ever scrolls the list; a level moves by dragging, clicking or typing it.
 private enum NotchMixerLine {
-    static let trackThickness: CGFloat = 5
-    static let sliderHeight: CGFloat = 14
+    static let trackThickness: CGFloat = 4
+    static let sliderHeight: CGFloat = 17
     static let iconSide: CGFloat = 26
-    /// The pointer rests this long on a bar before the wheel moves it, so a
-    /// scroll that passes over a line scrolls the list instead.
-    static let scrollDelay = 0.4
     static let hairline = Color.white.opacity(0.08)
+    /// An app that is quiet steps back, so the one sounding leads the eye.
+    static let quietLevel = Color(white: 0.62)
 
     /// The rows of one group share a single glass panel, split by hairlines,
     /// one or two to a row.
@@ -845,7 +845,7 @@ private enum NotchMixerLine {
         HStack(spacing: 10) { content() }
             .padding(.leading, 9)
             .padding(.trailing, 8)
-            .padding(.vertical, 8)
+            .padding(.vertical, 7)
             .frame(maxWidth: .infinity)
             .background {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -858,12 +858,12 @@ private enum NotchMixerLine {
 
     /// The name, what the level belongs to in a quieter voice, and the level.
     static func header<Percent: View>(_ title: String, detail: String?, detailHelp: String? = nil,
-                                      badge: String? = nil,
+                                      badge: String? = nil, quiet: Bool = false,
                                       @ViewBuilder percent: () -> Percent) -> some View {
         HStack(spacing: 5) {
             Text(title)
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.94))
+                .foregroundStyle(.white.opacity(quiet ? 0.62 : 0.94))
                 .lineLimit(1)
                 .layoutPriority(1)
             if let badge {
@@ -944,7 +944,7 @@ private struct NotchMixerOutputLine: View {
                 if let muted = mixer.systemOutputMuted { adjust(muted: !muted) }
             }
             .disabled(!mixer.canToggleOutputMute)
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 3) {
                 NotchMixerLine.header(l10n.s.mixerSystemOutputTitle, detail: deviceName) {
                     if let level {
                         NotchEditablePercent(percent: MixerRoutingSupport.displayPercent(forVolume: level), maximum: 100,
@@ -957,7 +957,7 @@ private struct NotchMixerOutputLine: View {
                     NotchLevelSlider(value: Binding(get: { level }, set: { adjust(volume: $0) }),
                                      label: l10n.s.mixerSystemOutputTitle,
                                      trackThickness: NotchMixerLine.trackThickness, easesChanges: true,
-                                     scrollDelay: NotchMixerLine.scrollDelay)
+                                     scrollable: false, knob: true)
                         .frame(height: NotchMixerLine.sliderHeight)
                 } else {
                     Text(l10n.s.mixerOutputUnavailable).font(.system(size: 10)).foregroundStyle(.secondary)
@@ -994,7 +994,7 @@ private struct NotchMixerMicrophoneLine: View {
                                       label: l10n.s.mixerInputTitle) {}
                     .disabled(true)
             }
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 3) {
                 NotchMixerLine.header(l10n.s.mixerInputTitle, detail: deviceName) {
                     if let volume = input.inputVolume {
                         let valueLabel = MixerRoutingSupport.inputPercentText(forVolume: volume)
@@ -1009,7 +1009,7 @@ private struct NotchMixerMicrophoneLine: View {
                     NotchLevelSlider(value: Binding(get: { volume }, set: { input.setInputVolume($0) }),
                                      label: l10n.s.mixerInputTitle, trackThickness: NotchMixerLine.trackThickness,
                                      valueLabel: MixerRoutingSupport.inputPercentText(forVolume: volume),
-                                     scrollDelay: NotchMixerLine.scrollDelay)
+                                     scrollable: false, knob: true)
                         .frame(height: NotchMixerLine.sliderHeight)
                         .disabled(micMute.isMuted)
                 }
@@ -1117,6 +1117,8 @@ private struct NotchMixerAppLine: View {
     private var percent: Int { MixerRoutingSupport.displayPercent(forVolume: playerLevel ?? app.volume) }
     private var boosting: Bool { playerLevel == nil && percent > 100 }
     private var muted: Bool { app.volume <= 0.001 }
+    /// Not sounding, or silenced: the line steps back.
+    private var quiet: Bool { !app.isPlaying || muted }
     private var routed: Bool { !app.isBypassed && app.selectedOutputDeviceUID != nil }
     private var routeDescription: String {
         if app.outputDeviceUnavailable { return l10n.s.mixerOutputFallback }
@@ -1141,14 +1143,14 @@ private struct NotchMixerAppLine: View {
                 mixer.toggleMute(app)
             }
             .disabled(app.isBypassed)
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 3) {
                 NotchMixerLine.header(app.name, detail: detail?.text, detailHelp: detail?.help,
-                                      badge: isPinned ? "pin.fill" : nil) {
+                                      badge: isPinned ? "pin.fill" : nil, quiet: quiet) {
                     if !app.isBypassed {
                         NotchEditablePercent(percent: percent,
                                              maximum: playerLevel == nil ? Int(AppVolumeMixer.maxVolume * 100) : 100,
                                              editorID: "notch-line-app:\(app.id)", editingID: $editingVolumeID,
-                                             label: app.name, tint: boosting ? .orange : .white.opacity(0.75),
+                                             label: app.name, tint: boosting ? .orange : .white.opacity(quiet ? 0.5 : 0.75),
                                              boosting: boosting, width: 40, height: 16) { setLevel($0) }
                     }
                 }
@@ -1160,9 +1162,10 @@ private struct NotchMixerAppLine: View {
                     NotchLevelSlider(value: Binding(get: { playerLevel ?? app.volume }, set: { setLevel($0) }),
                                      label: app.name,
                                      range: playerLevel == nil ? 0...AppVolumeMixer.maxVolume : 0...1,
+                                     tint: quiet ? NotchMixerLine.quietLevel : .white,
                                      trackThickness: NotchMixerLine.trackThickness,
                                      marker: playerLevel == nil ? 1 : nil, valueLabel: "\(percent)%",
-                                     scrollDelay: NotchMixerLine.scrollDelay, boostTint: .orange)
+                                     scrollable: false, knob: true, boostTint: .orange)
                         .frame(height: NotchMixerLine.sliderHeight)
                 }
             }

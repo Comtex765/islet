@@ -10,19 +10,14 @@ protocol SliderScrollTarget: AnyObject {
 }
 
 extension SliderScroll {
-    /// Where in its gesture an event sits; nil for a touch that has not
-    /// started scrolling yet.
-    static func phase(of event: NSEvent) -> Phase? {
-        if !event.momentumPhase.isEmpty { return .momentum }
-        if event.phase.contains(.began) { return .began }
-        if event.phase.contains(.mayBegin) { return nil }
-        if !event.phase.intersection([.changed, .stationary]).isEmpty { return .changed }
-        if event.phase.isEmpty { return Phase.none }
-        return .ended
-    }
-
     mutating func handle(_ event: NSEvent, current: Double, range: ClosedRange<Double>) -> Outcome {
-        guard let phase = Self.phase(of: event) else { return .pass }
+        let phase: Phase
+        if !event.momentumPhase.isEmpty { phase = .momentum }
+        else if event.phase.contains(.began) { phase = .began }
+        else if event.phase.contains(.mayBegin) { return .pass }
+        else if !event.phase.intersection([.changed, .stationary]).isEmpty { phase = .changed }
+        else if event.phase.isEmpty { phase = .none }
+        else { phase = .ended }
         return handle(phase, dx: Double(event.scrollingDeltaX), dy: Double(event.scrollingDeltaY),
                       precise: event.hasPreciseScrollingDeltas, inverted: event.isDirectionInvertedFromDevice,
                       timestamp: event.timestamp, current: current, range: range)

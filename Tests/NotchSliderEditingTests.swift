@@ -59,27 +59,6 @@ enum NotchSliderEditingTests {
                      && !NotchSliderEasing.eases(enabled: false, onScreen: true, reduceMotion: false, tracking: false),
                "only a level slider on screen, not dragged and without reduced motion eases; a page that opens starts at its level")
 
-        var dwell = SliderScrollDwell(delay: 0.4)
-        dwell.entered(at: 10)
-        suite.expect(!dwell.owns(.none, at: 10.1) && !dwell.owns(.none, at: 10.3) && !dwell.owns(.none, at: 10.6),
-               "a wheel turned as the pointer arrives scrolls the list, and each notch it hands on restarts the wait")
-        suite.expect(dwell.owns(.none, at: 11.1) && dwell.owns(.none, at: 11.3) && dwell.owns(.none, at: 12),
-               "after a rest on the bar the wheel moves the level, and keeps it while the scroll goes on")
-        var passing = SliderScrollDwell(delay: 0.4)
-        suite.expect(!passing.owns(.changed, at: 5) && !passing.owns(.changed, at: 5.6)
-                     && !passing.owns(.ended, at: 5.7) && !passing.owns(.momentum, at: 5.8)
-                     && passing.restingSince == 5.8,
-               "a list swipe that brings the bar under a still pointer stays a list swipe to its last momentum")
-        suite.expect(!passing.owns(.began, at: 6) && passing.owns(.began, at: 6.5) && passing.owns(.changed, at: 7.2)
-                     && passing.owns(.momentum, at: 7.4),
-               "a swipe begun right after the list moved scrolls on; one begun after a rest moves the level to its end")
-        passing.exited()
-        suite.expect(!passing.isArmed(at: 100) && passing.armsAt == nil && !passing.owns(.began, at: 100),
-               "leaving the bar forgets the rest; a swipe that reaches it later starts the wait instead of the level")
-        var immediate = SliderScrollDwell(delay: 0)
-        suite.expect(immediate.owns(.changed, at: 0) && immediate.owns(.none, at: 0) && immediate.isArmed(at: 0),
-               "a bar that asks for no rest takes every scroll, as the island's other levels do")
-
         let range = 0.0...1.0
         var wheel = SliderScroll()
         suite.expect(wheel.handle(.none, dx: 0, dy: 1, precise: false, inverted: false,
