@@ -146,7 +146,7 @@ struct NotchMixerView: View {
         let macLines = showsMicrophone ? MacLine.allCases : [.output]
         return ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 10) {
-                group(text.macTitle, caption: text.macCaption) {
+                group(text.macTitle, caption: text.macCaption, accessory: { EmptyView() }) {
                     NotchMixerLine.panel(macLines, columns: macColumns) { line in
                         switch line {
                         case .output: NotchMixerOutputLine(editingVolumeID: $editingVolumeID, named: macColumns == 1)
@@ -155,7 +155,7 @@ struct NotchMixerView: View {
                         }
                     }
                 }
-                group(text.appsTitle, caption: text.appsCaption) { appLines }
+                group(text.appsTitle, caption: text.appsCaption, accessory: { appActions }) { appLines }
             }
             .padding(.bottom, 10)
         }
@@ -164,23 +164,55 @@ struct NotchMixerView: View {
         .onDisappear { NotchPlayerVolume.shared.stop() }
     }
 
-    private func group<Content: View>(_ title: String, caption: String,
-                                      @ViewBuilder content: () -> Content) -> some View {
+    private func group<Accessory: View, Content: View>(_ title: String, caption: String,
+                                                       @ViewBuilder accessory: () -> Accessory,
+                                                       @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text(title.uppercased())
-                    .font(.system(size: 9.5, weight: .bold))
-                    .tracking(0.8)
-                    .foregroundStyle(.white.opacity(0.5))
-                Text(caption)
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.3))
-                    .lineLimit(1)
+            HStack(alignment: .center, spacing: 7) {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Text(title.uppercased())
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundStyle(.white.opacity(0.5))
+                    Text(caption)
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.3))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 6)
+                accessory()
             }
             .padding(.leading, 6)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+            .frame(minHeight: 18)
             content()
+        }
+    }
+
+    /// The apps the list shows that the mixer can set.
+    private var settableApps: [MixerApp] { apps.filter { !$0.isBypassed } }
+
+    /// Silence or wake every app at once, and put them all back to normal.
+    @ViewBuilder private var appActions: some View {
+        let settable = settableApps
+        if AppVolumeMixer.isSupported, !mixer.needsPermission, !settable.isEmpty {
+            let text = NotchMixerListStrings.localized(l10n.language)
+            let anyAudible = settable.contains { $0.volume > 0.001 }
+            let allNormal = settable.allSatisfy { MixerRoutingSupport.isUnity($0.volume) }
+            HStack(spacing: 4) {
+                NotchMixerPillButton(symbol: anyAudible ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                                     title: anyAudible ? text.muteAll : text.unmuteAll,
+                                     help: text.muteAllHelp) {
+                    for app in settable where (app.volume > 0.001) == anyAudible { mixer.toggleMute(app) }
+                }
+                NotchMixerPillButton(symbol: "arrow.counterclockwise", title: text.resetAll,
+                                     help: text.resetAllHelp) {
+                    for app in settable where !MixerRoutingSupport.isUnity(app.volume) { mixer.setVolume(1, for: app) }
+                }
+                .disabled(allNormal)
+            }
         }
     }
 
@@ -927,6 +959,64 @@ private struct NotchMixerGlyphToggle: View {
     }
 }
 
+/// A small labelled action in a group's heading.
+private struct NotchMixerPillButton: View {
+    let symbol: String
+    let title: String
+    let help: String
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 8.5, weight: .bold))
+                    .contentTransition(.symbolEffect(.replace))
+                Text(title)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.white.opacity(isEnabled ? 0.85 : 0.3))
+            .padding(.horizontal, 8)
+            .frame(height: 18)
+            .background(Capsule().fill(.white.opacity(hovering && isEnabled ? 0.18 : 0.09)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .help(help)
+    }
+}
+
+/// An app's own mute, at the end of its line: red while it is silenced.
+private struct NotchMixerMuteButton: View {
+    let muted: Bool
+    let label: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(muted ? Color.red : .white.opacity(hovering ? 0.95 : 0.55))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(muted ? Color.red.opacity(0.18) : .white.opacity(hovering ? 0.12 : 0)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
 /// The Mac's output: the level the volume keys move and its mute. Beside the
 /// microphone it is only its symbol, bar and level; alone it is named too.
 private struct NotchMixerOutputLine: View {
@@ -1023,82 +1113,49 @@ private struct NotchMixerMicrophoneLine: View {
     }
 }
 
-/// An app leads with its icon, which mutes it on a click: the pointer over it
-/// shows what the click will do, a muted app's icon fades with a red badge,
-/// one playing wears a green dot and one sent elsewhere shows where.
+/// An app's icon: faded while it is silenced, with a green dot while it
+/// plays and a mark when it is sent to another output.
 private struct NotchMixerAppIcon: View {
     let app: MixerApp
     let muted: Bool
     let routed: Bool
     let routeDescription: String
-    let label: String
-    let action: () -> Void
-    @State private var hovering = false
-    @Environment(\.isEnabled) private var isEnabled
     private var side: CGFloat { NotchMixerLine.iconSide }
 
     var body: some View {
-        Button(action: action) {
-            Image(nsImage: ResponsibleProcess.icon(for: app.ownerPid, pointSize: 32))
-                .resizable()
-                .frame(width: side, height: side)
-                .saturation(muted ? 0 : 1)
-                .opacity(muted ? 0.5 : 1)
-                .overlay {
-                    if hovering && isEnabled {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(.black.opacity(0.5))
-                            .padding(1.5)
-                            .overlay {
-                                Image(systemName: muted ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .foregroundStyle(.white)
-                            }
-                            .transition(.opacity)
-                    }
+        Image(nsImage: ResponsibleProcess.icon(for: app.ownerPid, pointSize: 32))
+            .resizable()
+            .frame(width: side, height: side)
+            .saturation(muted ? 0 : 1)
+            .opacity(muted ? 0.5 : 1)
+            .overlay(alignment: .bottomTrailing) {
+                if app.isPlaying && !muted {
+                    Circle().fill(.green).frame(width: 7, height: 7)
+                        .overlay(Circle().stroke(.black, lineWidth: 1.2))
+                        .offset(x: 2, y: 2)
+                        .accessibilityHidden(true)
                 }
-                .overlay(alignment: .bottomTrailing) {
-                    if muted {
-                        badge("speaker.slash.fill", fill: .red)
-                    } else if app.isPlaying {
-                        Circle().fill(.green).frame(width: 7, height: 7)
-                            .overlay(Circle().stroke(.black, lineWidth: 1.2))
-                            .offset(x: 2, y: 2)
-                            .accessibilityHidden(true)
-                    }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if routed {
+                    Image(systemName: app.outputDeviceUnavailable ? "exclamationmark.triangle.fill" : "arrow.triangle.branch")
+                        .font(.system(size: 6, weight: .bold))
+                        .foregroundStyle(app.outputDeviceUnavailable ? Color.orange : Color.white)
+                        .frame(width: 12, height: 12)
+                        .background(.black, in: Circle())
+                        .overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 1))
+                        .offset(x: -2, y: 3)
+                        .help(routeDescription)
+                        .accessibilityLabel(routeDescription)
                 }
-                .overlay(alignment: .bottomLeading) {
-                    if routed {
-                        badge(app.outputDeviceUnavailable ? "exclamationmark.triangle.fill" : "arrow.triangle.branch",
-                              fill: .black, symbolTint: app.outputDeviceUnavailable ? .orange : .white)
-                            .offset(x: -5, y: 0)
-                            .help(routeDescription)
-                            .accessibilityLabel(routeDescription)
-                    }
-                }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.15), value: hovering)
-        .animation(.easeOut(duration: 0.2), value: muted)
-        .help(label)
-        .accessibilityLabel(label)
-    }
-
-    private func badge(_ symbol: String, fill: Color, symbolTint: Color = .white) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 6, weight: .bold))
-            .foregroundStyle(symbolTint)
-            .frame(width: 12, height: 12)
-            .background(fill, in: Circle())
-            .overlay(Circle().stroke(.black.opacity(0.6), lineWidth: 1))
-            .offset(x: 3, y: 3)
+            }
+            .animation(.easeOut(duration: 0.2), value: muted)
+            .accessibilityHidden(!routed)
     }
 }
 
-/// One app as a line: its icon, its name, its bar and its level, and its
-/// menu at the end while the pointer is over it. A player that answers for
+/// One app as a line: its icon, its name, its bar, its level and its mute,
+/// and its menu at the end while the pointer is over it. A player that answers for
 /// its own volume, as Music does, shows that one, so the line and the
 /// player's slider always agree; other apps show Vorssaint's level for them,
 /// on top of the Mac's, with the part past 100% in orange.
@@ -1140,11 +1197,7 @@ private struct NotchMixerAppLine: View {
 
     var body: some View {
         NotchMixerLine.row(hovering: hovering) {
-            NotchMixerAppIcon(app: app, muted: muted, routed: routed, routeDescription: routeDescription,
-                              label: muted ? l10n.s.actionUnmute : l10n.s.actionMute) {
-                mixer.toggleMute(app)
-            }
-            .disabled(app.isBypassed)
+            NotchMixerAppIcon(app: app, muted: muted, routed: routed, routeDescription: routeDescription)
             NotchMixerLine.name(app.name, detail: detail?.text, detailHelp: detail?.help,
                                 badge: isPinned ? "pin.fill" : nil, quiet: quiet)
             if app.isBypassed {
@@ -1163,6 +1216,9 @@ private struct NotchMixerAppLine: View {
                                      label: app.name,
                                      tint: boosting ? .orange : .white.opacity(quiet ? 0.5 : 0.8),
                                      boosting: boosting, width: NotchMixerLine.percentWidth, height: 16) { setLevel($0) }
+                NotchMixerMuteButton(muted: muted, label: muted ? l10n.s.actionUnmute : l10n.s.actionMute) {
+                    mixer.toggleMute(app)
+                }
             }
             if app.persistenceID != nil || !app.isBypassed {
                 menu
