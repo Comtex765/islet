@@ -490,7 +490,28 @@ enum NotchPlaybackRoutingTests {
                && Adapter.validatedTarget(for: changedNoID) != nil,
                "an observable recording change without an item ID advances the revision and rejects an old gesture")
         let stopped = prepare(Adapter.Target(pid: 10, path: musicPath, isRunning: false), info("A"))
-        suite.expect(!send(.toggle, stopped), "terminated players cannot receive a validated action")
+        Adapter.refreshes = 0
+        suite.expect(!send(.toggle, stopped) && Adapter.reply["sent"] as? Bool == false && Adapter.refreshes == 1,
+               "terminated players cannot receive a validated action, and the island reads the player again")
+
+        // A browser can pause before its notice arrives: the island still
+        // shows it playing and asks it to pause, and the player turns that down.
+        var playing = info("A")
+        playing["isPlaying"] = true
+        playing["canPause"] = true
+        let stale = prepare(music, playing)
+        Adapter.sendResponses = [NSNumber(value: 1)]
+        Adapter.playbackState = 2
+        Adapter.refreshes = 0
+        _ = send(.toggle, stale)
+        suite.expect(Adapter.command == 1 && Adapter.reply["sent"] as? Bool == true && Adapter.refreshes == 1,
+               "a pause turned down by a player that already paused is no failure, and the island reads it again")
+        Adapter.playbackState = 1
+        _ = send(.toggle, stale)
+        suite.expect(Adapter.reply["sent"] as? Bool == false && Adapter.refreshes == 2,
+               "a pause turned down by a player still playing fails, and the island reads it again")
+        Adapter.sendResponses = [0]
+        Adapter.playbackState = 0
 
         let request = UUID()
         let selection = NotchQueueSelection(requestID: request, pid: 10, currentIdentifier: "A", itemIdentifier: "B", offset: 1)
@@ -506,6 +527,7 @@ enum NotchPlaybackRoutingTests {
         Adapter.sources = [browser]
         Adapter.NotchNativeQueue.request = UUID()
         Adapter.command = nil
+        Adapter.refreshes = 0
         Adapter.sendPlaybackCommand(NotchPlaybackRequest(command: .source(browser.selection)))
         suite.expect(Adapter.selection == browser.selection && Adapter.refreshes == 1
                      && Adapter.NotchNativeQueue.request == nil && Adapter.command == nil,

@@ -284,6 +284,7 @@ public func vorssaintNowPlayingWatch() {
     register(.main)
     let reader = DispatchQueue(label: "com.vorssaint.now-playing-watch")
     var pending: DispatchWorkItem?
+    var settle: DispatchWorkItem?
     let names = ["kMRMediaRemoteNowPlayingInfoDidChangeNotification",
                  "kMRMediaRemoteNowPlayingApplicationDidChangeNotification",
                  "kMRMediaRemoteNowPlayingApplicationIsPlayingDidChangeNotification",
@@ -299,6 +300,13 @@ public func vorssaintNowPlayingWatch() {
         let work = DispatchWorkItem { vorssaintNowPlayingGet() }
         pending = work
         reader.asyncAfter(deadline: .now() + 0.12, execute: work)
+        // Some players, browsers among them, post a pause before their own
+        // state follows, and nothing after it. One more read once the
+        // changes go quiet catches where they settled.
+        settle?.cancel()
+        let late = DispatchWorkItem { vorssaintNowPlayingGet() }
+        settle = late
+        reader.asyncAfter(deadline: .now() + 1, execute: late)
     }
     readAt = { uptime in
         let delay = max(0, uptime - ProcessInfo.processInfo.systemUptime)
@@ -342,7 +350,12 @@ private func sendPlaybackCommand(_ request: NotchPlaybackRequest) {
     default: break
     }
     guard let context = request.context,
-          let target = NotchNativePlayback.validatedTarget(for: context) else { emit(["sent": false]); return }
+          let target = NotchNativePlayback.validatedTarget(for: context) else {
+        emit(["sent": false])
+        // Show the player as it is now rather than as the island last saw it.
+        vorssaintNowPlayingGet()
+        return
+    }
     let identifier: Int32
     var options: CFDictionary?
     switch command {
@@ -357,5 +370,19 @@ private func sendPlaybackCommand(_ request: NotchPlaybackRequest) {
         options = [key: position] as CFDictionary
     case .queue, .queueStop, .queuePlay, .validate, .source: return
     }
-    emit(["sent": NotchNativePlayback.send(identifier, options: options, to: target)])
+    if NotchNativePlayback.send(identifier, options: options, to: target) {
+        emit(["sent": true])
+        return
+    }
+    // The island may have asked a paused video to pause when the player
+    // changed before its notice arrived. A player already where the button
+    // meant to take it has not failed. Either way, read it again so the
+    // island shows it as it is.
+    let wanted: Bool? = identifier == 0 ? true : identifier == 1 ? false : nil
+    if case .toggle = command, let wanted, NotchNativePlayback.isPlayingNow(target) == wanted {
+        emit(["sent": true])
+    } else {
+        emit(["sent": false])
+    }
+    vorssaintNowPlayingGet()
 }

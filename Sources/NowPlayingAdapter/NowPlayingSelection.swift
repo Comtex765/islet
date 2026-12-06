@@ -362,6 +362,22 @@ enum NotchNativePlayback {
         }
     }
 
+    /// The player's state read now, waiting briefly; nil when it does not say.
+    static func isPlayingNow(_ target: Target) -> Bool? {
+        let group = DispatchGroup()
+        let resultLock = NSLock()
+        var playing: Bool?
+        group.enter()
+        readPlaybackState(target, queue: callbacks) { state in
+            resultLock.lock()
+            playing = state
+            resultLock.unlock()
+            group.leave()
+        }
+        guard group.wait(timeout: .now() + 0.5) == .success else { return nil }
+        return resultLock.withLock { playing }
+    }
+
     private static func currentPlayerPID() -> Int32? {
         typealias Read = @convention(c) (DispatchQueue, @escaping @convention(block) (AnyObject?) -> Void) -> Void
         typealias PID = @convention(c) (AnyObject) -> Int32
