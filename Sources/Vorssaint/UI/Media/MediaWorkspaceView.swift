@@ -122,6 +122,10 @@ struct MediaWorkspaceView: View {
     @State private var videoImportGeneration = 0
     @State private var profileName = ""
     @State private var imageMoreOptionsExpanded = false
+    @State private var videoMoreOptionsExpanded = false
+    @State private var gifMoreOptionsExpanded = false
+    /// The chosen files' size, read once per choice rather than on every redraw.
+    @State private var inputBytes: Int64 = 0
     @State private var isImportingVideo = false
     /// Read once per chosen file. Loading it in the body meant decoding the
     /// logo from disk on every redraw, so dragging the opacity slider was
@@ -167,6 +171,8 @@ struct MediaWorkspaceView: View {
     private var imageText: MediaImageConverterStrings {
         MediaImageConverterStrings.localized(l10n.language)
     }
+
+    private var guide: MediaGuideStrings { .localized(l10n.language) }
 
     private var screenshotText: ScreenshotFeatureStrings {
         FeatureStrings.screenshot(l10n.language)
@@ -297,13 +303,29 @@ struct MediaWorkspaceView: View {
     }
 
     private var toolPicker: some View {
-        Picker("", selection: selectedToolBinding) {
-            ForEach(MediaTool.allCases) { tool in
-                Text(title(for: tool)).tag(tool)
+        VStack(alignment: .leading, spacing: 5) {
+            Picker("", selection: selectedToolBinding) {
+                ForEach(MediaTool.allCases) { tool in
+                    Text(title(for: tool)).tag(tool)
+                }
             }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            Text(toolCaption)
+                .font(.system(size: compact ? 10 : 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+    }
+
+    /// What the tool on screen does, so its one-word name is never a guess.
+    private var toolCaption: String {
+        switch selectedTool {
+        case .videoCompressor: return guide.video
+        case .gifMaker: return guide.gif
+        case .imageCompressor: return guide.image
+        case .textExtractor: return guide.text
+        }
     }
 
     private var content: some View {
@@ -328,24 +350,45 @@ struct MediaWorkspaceView: View {
             Button {
                 chooseInput()
             } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: selectedTool == .textExtractor ? "doc.text.viewfinder" : "doc.badge.plus")
-                        .font(.system(size: 16, weight: .semibold))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(inputTitle)
-                            .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Text(l10n.s.mediaDropHint)
-                            .font(.system(size: compact ? 9.5 : 10.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                Group {
+                    if inputURLs.isEmpty {
+                        VStack(spacing: 5) {
+                            Image(systemName: "square.and.arrow.down")
+                                .font(.system(size: compact ? 20 : 24, weight: .medium))
+                                .foregroundStyle(isDropTargeted ? Color.accentColor : .secondary)
+                            Text(guide.dropTitle)
+                                .font(.system(size: compact ? 12 : 13, weight: .semibold))
+                            Text(guide.dropHint)
+                                .font(.system(size: compact ? 10 : 11))
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.vertical, compact ? 14 : 18)
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: .infinity)
+                    } else {
+                        HStack(spacing: 9) {
+                            Image(systemName: inputSymbol)
+                                .font(.system(size: 16, weight: .semibold))
+                                .frame(width: 22)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(inputTitle)
+                                    .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Text(inputDetail)
+                                    .font(.system(size: compact ? 10 : 10.5))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(compact ? 9 : 12)
+                        .padding(.trailing, compact ? 30 : 34)
+                        .frame(maxWidth: .infinity, minHeight: compact ? 52 : 62, alignment: .leading)
                     }
-                    Spacer(minLength: 0)
                 }
-                .padding(compact ? 9 : 12)
-                .padding(.trailing, inputURLs.isEmpty ? 0 : (compact ? 30 : 34))
-                .frame(maxWidth: .infinity, minHeight: compact ? 52 : 62, alignment: .leading)
                 .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             .buttonStyle(.plain)
@@ -374,30 +417,51 @@ struct MediaWorkspaceView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(isDropTargeted ? Color.accentColor.opacity(0.7) : PanelSurface.border(for: colorScheme),
-                              lineWidth: isDropTargeted ? 1.2 : 0.8)
+                              style: StrokeStyle(lineWidth: isDropTargeted ? 1.2 : 0.8,
+                                                 dash: inputURLs.isEmpty && !isDropTargeted ? [5, 4] : []))
         )
+        .task(id: inputURLs) {
+            inputBytes = inputURLs.reduce(Int64(0)) { total, url in
+                total + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            }
+        }
+    }
+
+    private var inputSymbol: String {
+        switch selectedTool {
+        case .videoCompressor, .gifMaker: return "film"
+        case .imageCompressor: return inputURLs.count > 1 ? "photo.stack" : "photo"
+        case .textExtractor: return "doc.text.viewfinder"
+        }
+    }
+
+    /// How big the chosen files are, the number compression is about.
+    private var inputDetail: String {
+        guard inputBytes > 0 else { return guide.replaceHint }
+        return ByteCountFormatter.string(fromByteCount: inputBytes, countStyle: .file) + " · " + guide.replaceHint
     }
 
     private var fileCard: some View {
         VStack(alignment: .leading, spacing: 9) {
             inputDropTarget
 
-            HStack(spacing: 7) {
-                Text(l10n.s.mediaOutput)
-                    .font(.system(size: compact ? 9.5 : 10.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Text(outputURL?.lastPathComponent ?? l10n.s.mediaOutputAutomatic)
-                    .font(.system(size: compact ? 10 : 11))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 0)
-                Button {
-                    chooseOutput()
-                } label: {
-                    Label(l10n.s.mediaChooseOutput, systemImage: "folder")
+            if !inputURLs.isEmpty {
+                HStack(spacing: 6) {
+                    Text(outputWasChosenManually || inputURLs.count > 1 ? l10n.s.mediaOutput : guide.savedNextToOriginal)
+                        .font(.system(size: compact ? 10 : 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    Text(outputURL?.lastPathComponent ?? l10n.s.mediaOutputAutomatic)
+                        .font(.system(size: compact ? 10 : 11, weight: .medium))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Button(guide.change) { chooseOutput() }
+                        .buttonStyle(.link)
+                        .font(.system(size: compact ? 10 : 11))
+                        .disabled(isRunning)
                 }
-                .controlSize(.small)
-                .disabled(inputURLs.isEmpty || isRunning)
             }
             if selectedTool == .imageCompressor, inputURLs.count > 1 {
                 Toggle(imageText.saveInSubfolder, isOn: $imageSaveInSubfolder)
@@ -413,30 +477,36 @@ struct MediaWorkspaceView: View {
         switch selectedTool {
         case .videoCompressor:
             VStack(alignment: .leading, spacing: 10) {
-                timeRangeRow(start: $videoStart, end: $videoEnd)
-                sizingPicker(selection: $videoSizingRaw)
                 if videoSizing == .resolution {
                     compressionRow(value: $videoQuality)
-                    stepperInt(l10n.s.mediaMaxSize, value: $videoMaxDimension, range: 640...3840, step: 320, suffix: "px")
                 } else {
                     targetSizeRow(value: $videoTargetMegabytes)
+                }
+                moreOptions(isExpanded: $videoMoreOptionsExpanded) {
+                    sizingPicker(selection: $videoSizingRaw)
+                    if videoSizing == .resolution {
+                        stepperInt(l10n.s.mediaMaxSize, value: $videoMaxDimension, range: 640...3840, step: 320, suffix: "px")
+                    }
+                    timeRangeRow(start: $videoStart, end: $videoEnd)
                 }
             }
             .panelCard()
         case .gifMaker:
             VStack(alignment: .leading, spacing: 10) {
-                timeRangeRow(start: $gifStart, end: $gifEnd)
-                sizingPicker(selection: $gifSizingRaw)
                 if gifSizing == .resolution {
-                    fpsSliderRow(value: $gifFPS, range: 1...30)
-                    HStack(spacing: 10) {
-                        stepperInt(l10n.s.mediaWidth, value: $gifWidth, range: 160...1600, step: 80, suffix: "px")
-                    }
+                    stepperInt(l10n.s.mediaWidth, value: $gifWidth, range: 160...1600, step: 80, suffix: "px")
                 } else {
                     targetSizeRow(value: $gifTargetMegabytes)
                 }
                 Toggle(l10n.s.mediaLoopGIF, isOn: $gifLoops)
                     .toggleStyle(.checkbox)
+                moreOptions(isExpanded: $gifMoreOptionsExpanded) {
+                    sizingPicker(selection: $gifSizingRaw)
+                    if gifSizing == .resolution {
+                        fpsSliderRow(value: $gifFPS, range: 1...30)
+                    }
+                    timeRangeRow(start: $gifStart, end: $gifEnd)
+                }
             }
             .panelCard()
         case .imageCompressor:
@@ -485,6 +555,21 @@ struct MediaWorkspaceView: View {
                 .pickerStyle(.segmented)
             }
             .panelCard()
+        }
+    }
+
+    /// The settings few files need, folded under one line until asked for.
+    private func moreOptions<Content: View>(isExpanded: Binding<Bool>,
+                                            @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            DisclosureHeaderRow(isExpanded: isExpanded) {
+                Text(guide.moreOptions)
+                Spacer()
+            }
+            if isExpanded.wrappedValue {
+                VStack(alignment: .leading, spacing: 10) { content() }
+                    .disclosureIndent()
+            }
         }
     }
 
@@ -659,7 +744,10 @@ struct MediaWorkspaceView: View {
         guard delta != 0 else { return nil }
         let formatted = ByteCountFormatter.string(fromByteCount: abs(delta), countStyle: .file)
         if delta > 0 {
-            return String(format: imageText.savedBytesFormat, formatted)
+            let saved = String(format: imageText.savedBytesFormat, formatted)
+            guard result.originalBytes > 0 else { return saved }
+            let share = (Double(delta) / Double(result.originalBytes)).formatted(.percent.precision(.fractionLength(0)))
+            return saved + " (−" + share + ")"
         }
         return String(format: imageText.grewBytesFormat, formatted)
     }
@@ -1293,13 +1381,30 @@ struct MediaWorkspaceView: View {
     private func chooseInput() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = selectedTool == .imageCompressor
-        panel.allowedContentTypes = inputTypes
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = MediaSupport.acceptedInputTypes
         Self.runPanelModal(panel) { response in
             if response == .OK {
-                setInputs(panel.urls)
+                takeInputs(panel.urls)
             }
         }
+    }
+
+    /// Opens the tool the files ask for, then takes them. A file the tools
+    /// cannot read, or more than one video, is refused as before.
+    private func takeInputs(_ urls: [URL]) {
+        let types = urls.map { url -> UTType? in
+            guard url.isFileURL,
+                  let values = try? url.resourceValues(forKeys: [.contentTypeKey, .isRegularFileKey]),
+                  values.isRegularFile == true else { return nil }
+            return values.contentType
+        }
+        guard let tool = MediaSupport.tool(forInputTypes: types, current: selectedTool) else {
+            media.rejectUnsupportedInput()
+            return
+        }
+        if tool != selectedTool { selectedToolBinding.wrappedValue = tool }
+        setInputs(urls)
     }
 
     private func chooseOutput() {
@@ -1409,17 +1514,11 @@ struct MediaWorkspaceView: View {
             workspace.pendingDrop = nil
             guard !isRunning, AppFeature.mediaTools.isAvailable, selectedTool == tool else { return }
             let urls = MediaSupport.urlsInProviderOrder(indexedURLs)
-            guard urls.count == providers.count, (tool == .imageCompressor || urls.count == 1),
-                  urls.allSatisfy({ url in
-                      guard url.isFileURL,
-                            let values = try? url.resourceValues(forKeys: [.contentTypeKey, .isRegularFileKey]),
-                            values.isRegularFile == true else { return false }
-                      return MediaSupport.inputMatchesTool(contentType: values.contentType, inputTypes: inputTypes)
-                  }) else {
+            guard urls.count == providers.count else {
                 media.rejectUnsupportedInput()
                 return
             }
-            setInputs(urls)
+            takeInputs(urls)
         }
         return true
     }
@@ -1596,15 +1695,6 @@ struct MediaWorkspaceView: View {
                               options: MediaTextOptions(accurate: textAccurate,
                                                         languageCorrection: true,
                                                         recognitionLanguages: MediaSupport.recognitionLanguages(for: l10n.language.rawValue)))
-        }
-    }
-
-    private var inputTypes: [UTType] {
-        switch selectedTool {
-        case .videoCompressor, .gifMaker:
-            return [.movie, .video, .mpeg4Movie, .quickTimeMovie]
-        case .imageCompressor, .textExtractor:
-            return [.image]
         }
     }
 

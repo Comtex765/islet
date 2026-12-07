@@ -909,6 +909,23 @@ enum MediaSupport {
     /// Whether a dropped file fits the selected tool, mirroring the open
     /// panel's filter. Without this, dropping a PDF on the image tool would
     /// "succeed" by silently rasterizing page one (ImageIO opens PDFs).
+    /// Every kind of file the workspace takes, whichever tool shows.
+    static let acceptedInputTypes: [UTType] = [.movie, .video, .mpeg4Movie, .quickTimeMovie, .image]
+
+    /// The tool the chosen files ask for, so a file never has to match a tool
+    /// picked beforehand: images go to the image tools and one video to the
+    /// video tools, keeping the tool on screen when it already fits. Nil for
+    /// anything else, or for more than one video.
+    static func tool(forInputTypes types: [UTType?], current: MediaTool) -> MediaTool? {
+        guard !types.isEmpty else { return nil }
+        if types.allSatisfy({ $0?.conforms(to: .image) == true }) {
+            return current == .imageCompressor || current == .textExtractor ? current : .imageCompressor
+        }
+        guard types.count == 1, let type = types[0],
+              type.conforms(to: .movie) || type.conforms(to: .video) else { return nil }
+        return current == .videoCompressor || current == .gifMaker ? current : .videoCompressor
+    }
+
     static func inputMatchesTool(contentType: UTType?, inputTypes: [UTType]) -> Bool {
         guard let contentType else { return false }
         return inputTypes.contains { contentType.conforms(to: $0) }

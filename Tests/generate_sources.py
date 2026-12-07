@@ -2204,7 +2204,8 @@ def main():
           + "var selectedTool: MediaTool { fixture.tool }\nvar isRunning: Bool { fixture.running }\n"
           + "func setInputs(_ urls: [URL]) { fixture.inputs = urls }\n"
           + "typealias AppFeature = ShelfDropRoutingContract.AppFeature\n"
-          + declaration(media_workspace, "    private var inputTypes:")
+          + "var selectedToolBinding: Binding<MediaTool> { Binding { fixture.tool } set: { fixture.tool = $0 } }\n"
+          + declaration(media_workspace, "    private func takeInputs(").replace("private func", "func", 1)
           + declaration(media_workspace, "    private func acceptDrop(").replace("private func", "func", 1)
           + "var body: some View { inputDropTarget }\n"
           + declaration(media_workspace, "    @ViewBuilder private var inputDropTarget:")

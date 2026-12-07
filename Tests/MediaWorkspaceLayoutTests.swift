@@ -334,6 +334,18 @@ enum MediaWorkspaceLayoutTests {
             }
             selection.tool = .imageCompressor
             selection.inputs = []
+            suite.expect(receiver.acceptDrop([provider(video)])
+                            && settle { selection.inputs == [video] && selection.tool == .videoCompressor },
+                         "a video dropped on the image tool opens the video tool instead of being refused")
+            suite.expect(receiver.acceptDrop([provider(image)])
+                            && settle { selection.inputs == [image] && selection.tool == .imageCompressor },
+                         "an image dropped on the video tool opens the image tool")
+            selection.tool = .gifMaker
+            suite.expect(receiver.acceptDrop([provider(video)])
+                            && settle { selection.inputs == [video] && selection.tool == .gifMaker },
+                         "a video dropped on the GIF tool stays there")
+            selection.tool = .imageCompressor
+            selection.inputs = []
             suite.expect(receiver.acceptDrop([provider(image), provider(note)])
                             && settle { selection.rejections == 1 } && selection.inputs.isEmpty,
                          "unsupported companions cannot be dropped silently from an image batch")

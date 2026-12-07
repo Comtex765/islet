@@ -934,6 +934,16 @@ enum UpdateFeatureTests {
                "a PDF drop does not fit the image tool")
         suite.expect(!MediaSupport.inputMatchesTool(contentType: nil, inputTypes: [.image]),
                "an unreadable content type is rejected")
+        suite.expect(MediaSupport.tool(forInputTypes: [.jpeg], current: .videoCompressor) == .imageCompressor
+               && MediaSupport.tool(forInputTypes: [.png, .heic], current: .textExtractor) == .textExtractor
+               && MediaSupport.tool(forInputTypes: [.mpeg4Movie], current: .imageCompressor) == .videoCompressor
+               && MediaSupport.tool(forInputTypes: [.quickTimeMovie], current: .gifMaker) == .gifMaker,
+               "a file opens the tool it needs, keeping the one on screen when it fits")
+        suite.expect(MediaSupport.tool(forInputTypes: [.mpeg4Movie, .mpeg4Movie], current: .videoCompressor) == nil
+               && MediaSupport.tool(forInputTypes: [.pdf], current: .imageCompressor) == nil
+               && MediaSupport.tool(forInputTypes: [.png, nil], current: .imageCompressor) == nil
+               && MediaSupport.tool(forInputTypes: [], current: .imageCompressor) == nil,
+               "two videos, a PDF, an unreadable file or nothing are still refused")
         suite.expect(MediaSupport.inputMatchesTool(contentType: .quickTimeMovie,
                                              inputTypes: [.movie, .video]),
                "a movie drop fits the video tools")
