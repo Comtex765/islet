@@ -606,8 +606,10 @@ struct NotchSurfaceBackground: View {
 #if compiler(>=6.2)
             if #available(macOS 26, *), showsGlass, presentation.restingBlack < 1 {
                 let shape = NotchBackdropShape(contour: presentation.contour)
+                // The personal island frosts what lies behind it: clear glass
+                // let a page's text run sharp through its tiles and labels.
                 Color.clear
-                    .glassEffect(.clear, in: shape)
+                    .glassEffect(NotchHomeSupport.isEnabled ? .regular : .clear, in: shape)
                     .environment(\.appearsActive, true)
                     .materialActiveAppearance(.active)
                     .overlay {
@@ -636,8 +638,8 @@ struct NotchSurfaceBackground: View {
     /// a black strip the lip closes up, so the last frames of a collapse
     /// already match the resting island.
     static func shade(openness: Double, contrast: ColorSchemeContrast, personal: Bool = false) -> [Gradient.Stop] {
-        // The personal glass stays clear, as the new Siri's, so it keeps a
-        // little more of the dark over what lies behind its pages.
+        // The personal glass keeps a little more of the dark over what lies
+        // behind its pages.
         let clearing = contrast == .increased ? 0.10 : (personal ? 0.36 : 0.45)
         return (0...64).map { index in
             let t = Double(index) / 64

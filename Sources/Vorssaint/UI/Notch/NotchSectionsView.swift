@@ -21,6 +21,7 @@ struct NotchSectionsView: View {
     /// The personal build orders every tile by use; upstream keeps pages first.
     private var tiles: [NotchExploreTile] { service.exploreTiles }
     private static let pitch = NotchLayout.sectionTileHeight + NotchLayout.sectionSpacing
+    @State private var galleryWidth: CGFloat = 0
 
     var body: some View {
         // The gallery stays mounted under the empty state. Swapping one for
@@ -52,8 +53,9 @@ struct NotchSectionsView: View {
         return HStack(spacing: 0) {
             VStack(spacing: NotchLayout.sectionSpacing) {
                 ForEach(0..<rows, id: \.self) { row in
+                    let inset = lastRowInset(row: row, rows: rows, columns: columns)
                     HStack(spacing: NotchLayout.sectionSpacing) {
-                        ForEach(0..<columns, id: \.self) { column in
+                        ForEach(0..<(inset > 0 ? tileCount - row * columns : columns), id: \.self) { column in
                             let index = row * columns + column
                             if NotchExploreSupport.isEnabled, index < tiles.count {
                                 switch tiles[index] {
@@ -69,10 +71,12 @@ struct NotchSectionsView: View {
                             }
                         }
                     }
+                    .padding(.horizontal, inset)
                     .allowsHitTesting(shown.contains(row))
                     .accessibilityHidden(!shown.contains(row))
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { galleryWidth = $0 }
             .offset(y: -CGFloat(first) * Self.pitch)
             .frame(height: NotchLayout.railHeight(rows: visible, rowHeight: NotchLayout.sectionTileHeight,
                                                   spacing: NotchLayout.sectionSpacing), alignment: .top)
@@ -86,6 +90,18 @@ struct NotchSectionsView: View {
                 .frame(width: NotchLayout.sectionIndicatorWidth, alignment: .trailing)
         }
         .accessibilityHint(text.sectionKeyboardHint)
+    }
+
+    /// The personal gallery centers a last row it does not fill, so five
+    /// tiles sit as three over two instead of leaving a hole at one end.
+    /// Its tiles keep the others' width.
+    private func lastRowInset(row: Int, rows: Int, columns: Int) -> CGFloat {
+        let remaining = tileCount - row * columns
+        guard NotchHomeSupport.isEnabled, row == rows - 1, remaining > 0, remaining < columns,
+              galleryWidth > 0 else { return 0 }
+        let spacing = NotchLayout.sectionSpacing
+        let tile = (galleryWidth - CGFloat(columns - 1) * spacing) / CGFloat(columns)
+        return CGFloat(columns - remaining) * (tile + spacing) / 2
     }
 
     /// One dot per resting position, the current one lit. Clicking a dot
