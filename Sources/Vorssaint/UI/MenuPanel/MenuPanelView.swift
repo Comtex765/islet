@@ -2401,50 +2401,20 @@ struct UtilityActionButton: View {
         }
     }
 
-    /// A square tile: the tool's symbol on a colored rounded square, as the
-    /// system draws app icons, with its name below.
+    /// A tile: the tool's symbol on a colored rounded square, as the system
+    /// draws app icons, and its name.
     private var tile: some View {
         Button {
             if let usageID { NotchUsageRanking.record(usageID) }
             (permissionAction ?? action)()
         } label: {
-            VStack(spacing: inIsland ? 6 : 7) {
-                RoundedRectangle(cornerRadius: inIsland ? 8 : 11, style: .continuous)
-                    .fill(LinearGradient(colors: [tileTint.opacity(0.95), tileTint.opacity(0.7)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .frame(width: inIsland ? 30 : 42, height: inIsland ? 30 : 42)
-                    .overlay {
-                        Image(systemName: systemImage)
-                            .font(.system(size: inIsland ? 15 : 19, weight: .semibold))
-                            .foregroundStyle(.white)
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        if needsAttention {
-                            Image(systemName: "exclamationmark.circle.fill")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.white, .orange)
-                                .offset(x: 5, y: -5)
-                        }
-                    }
-                Text(title)
-                    .font(.system(size: 11, weight: .medium))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .frame(height: 28, alignment: .top)
+            if inIsland {
+                islandTile
+            } else {
+                panelTile
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: inIsland ? NotchLayout.sectionTileHeight : nil)
-            .padding(.vertical, inIsland ? 0 : 10)
-            .modifier(UtilityTileSurface(inIsland: inIsland, hovering: hovering || keyHighlighted))
-            .overlay {
-                if keyHighlighted {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.55), lineWidth: 1)
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NotchButtonStyle(cornerRadius: tileRadius, lifts: false, highlights: false))
         .onChange(of: activation) { _, _ in
             if keyHighlighted {
                 if let usageID { NotchUsageRanking.record(usageID) }
@@ -2454,6 +2424,61 @@ struct UtilityActionButton: View {
         .onHover { hovering = $0 }
         .help(caption)
         .accessibilityLabel(title)
+    }
+
+    private var tileRadius: CGFloat { inIsland ? 16 : 14 }
+
+    /// The island draws its tiles as Explore does: a narrow one stacked, a
+    /// wide one as a row that says what the tool does.
+    private var islandTile: some View {
+        let shape = RoundedRectangle(cornerRadius: tileRadius, style: .continuous)
+        return NotchTileFace(symbol: systemImage, tint: tileTint, title: title, detail: caption,
+                             shortcut: shortcutHint, attention: needsAttention)
+            .frame(maxWidth: .infinity)
+            .frame(height: NotchLayout.sectionTileHeight)
+            .modifier(UtilityTileSurface(inIsland: true, hovering: hovering || keyHighlighted))
+            .overlay {
+                if keyHighlighted { shape.strokeBorder(.white.opacity(0.55), lineWidth: 1) }
+            }
+            .contentShape(shape)
+    }
+
+    /// The menu bar panel's tile: the symbol over its name.
+    private var panelTile: some View {
+        VStack(spacing: 7) {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(LinearGradient(colors: [tileTint.opacity(0.95), tileTint.opacity(0.7)],
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(width: 42, height: 42)
+                .overlay {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if needsAttention {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.white, .orange)
+                            .offset(x: 5, y: -5)
+                    }
+                }
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .frame(height: 28, alignment: .top)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .modifier(UtilityTileSurface(inIsland: false, hovering: hovering || keyHighlighted))
+        .overlay {
+            if keyHighlighted {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.55), lineWidth: 1)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var tileTint: Color {
@@ -3589,7 +3614,7 @@ private struct UtilityTileSurface: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         if inIsland {
-            content.modifier(NotchControlSurface(cornerRadius: 14, selected: hovering))
+            content.modifier(NotchControlSurface(cornerRadius: 16, selected: hovering))
         } else {
 #if compiler(>=6.2)
             if #available(macOS 26, *) {

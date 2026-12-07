@@ -114,80 +114,41 @@ struct NotchSectionsView: View {
 
     /// A tool or panel section, opened in the island; Back comes here again.
     private func panelTile(_ extra: NotchExploreExtra) -> some View {
+        let highlighted = service.highlightedExtra == extra
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         let title = NotchExploreSupport.title(extra, language: l10n.language)
         return Button { service.openExploreTile(.extra(extra)) } label: {
-            VStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(NotchExploreSupport.tint(extra).gradient)
-                    .frame(width: 30, height: 30)
-                    .overlay {
-                        Image(systemName: NotchExploreSupport.symbol(extra))
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
-                    }
-                Text(title)
-                    .font(.system(size: 11, weight: .medium))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .multilineTextAlignment(.center)
-                    .frame(height: 27)
-                Text(" ")
-                    .font(.system(size: 9.5, weight: .medium))
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 6)
-            .frame(maxWidth: .infinity)
-            .frame(height: NotchLayout.sectionTileHeight)
-            .modifier(NotchControlSurface(cornerRadius: 16, selected: service.highlightedExtra == extra))
-            .overlay {
-                if service.highlightedExtra == extra { shape.strokeBorder(.white.opacity(0.55), lineWidth: 1) }
-            }
-            .contentShape(shape)
+            NotchTileFace(symbol: NotchExploreSupport.symbol(extra), tint: NotchExploreSupport.tint(extra), title: title)
+                .frame(maxWidth: .infinity)
+                .frame(height: NotchLayout.sectionTileHeight)
+                .modifier(NotchControlSurface(cornerRadius: 16, selected: highlighted))
+                .overlay {
+                    if highlighted { shape.strokeBorder(.white.opacity(0.55), lineWidth: 1) }
+                }
+                .contentShape(shape)
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 16, lifts: false))
         .accessibilityLabel(title)
+        .help(title)
     }
 
     private func tile(_ module: NotchModule, visible: Bool) -> some View {
         let highlighted = service.highlightedSection == module
         let current = service.selected == module
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shortcut = "⌥⌘" + module.shortcutKey.uppercased()
         return Button {
             if NotchExploreSupport.isEnabled { service.openExploreTile(.module(module)) } else { service.select(module) }
         } label: {
-            VStack(spacing: 6) {
-                Image(systemName: module.symbol)
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(tint(for: module))
-                    .frame(width: 25, height: 25)
-                Text(module.title(l10n.language))
-                    .font(.system(size: 11, weight: .medium))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .multilineTextAlignment(.center)
-                    .frame(height: 27)
-                Text("⌥⌘" + module.shortcutKey.uppercased())
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.6))
-            }
-            .padding(.horizontal, 6)
-            .frame(maxWidth: .infinity)
-            .frame(height: NotchLayout.sectionTileHeight)
-            .background(.white.opacity(highlighted ? 0.12 : 0.045), in: shape)
-            .overlay {
-                shape.strokeBorder(.white.opacity(highlighted ? 0.55 : contrast == .increased ? 0.4 : 0.04), lineWidth: 1)
-            }
-            .overlay(alignment: .topTrailing) {
-                if current {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .padding(7)
+            NotchTileFace(symbol: module.symbol, tint: Self.tint(for: module), title: module.title(l10n.language),
+                          shortcut: shortcut, current: current)
+                .frame(maxWidth: .infinity)
+                .frame(height: NotchLayout.sectionTileHeight)
+                .modifier(NotchControlSurface(cornerRadius: 16, selected: highlighted))
+                .overlay {
+                    if highlighted { shape.strokeBorder(.white.opacity(0.55), lineWidth: 1) }
                 }
-            }
-            .contentShape(shape)
+                .contentShape(shape)
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 16, lifts: false))
         .accessibilityLabel(module.title(l10n.language))
@@ -195,15 +156,23 @@ struct NotchSectionsView: View {
         .accessibilityIdentifier("notch.module.\(module.rawValue)")
         // A stepped-away row sits under the header, clipped; it keeps no
         // tooltip there.
-        .help(visible ? module.title(l10n.language) + "  ⌥⌘" + module.shortcutKey.uppercased() : "")
+        .help(visible ? module.title(l10n.language) + "  " + shortcut : "")
     }
 
-    private func tint(for module: NotchModule) -> Color {
+    /// Each page keeps a color of its own, as the system's own apps do, so
+    /// a page is found by its color before its name is read. The colors stay
+    /// deep enough for a white symbol.
+    static func tint(for module: NotchModule) -> Color {
         switch module {
         case .music: return .pink
-        case .calendar: return .red
+        case .calendar, .notifications: return .red
         case .timer: return .orange
-        default: return .white.opacity(0.85)
+        case .mixer: return .indigo
+        case .clipboard, .scratchpad: return .teal
+        case .files, .downloads: return .blue
+        case .system: return .green
+        case .tools, .agents: return .purple
+        case .controls, .captures, .camera, .watch: return .gray
         }
     }
 }

@@ -236,7 +236,7 @@ extension AppFeature {
     /// the upstream behaviour of every feature.
     #if VORSSAINT_PERSONAL
     static let removedFromBuild: Set<AppFeature> = [
-        .screenshot, .screenRecorder, .screenOCR, .colorPicker, .mediaTools, .cameraPreview,
+        .screenshot, .screenRecorder, .screenOCR, .colorPicker, .cameraPreview,
     ]
     #else
     static let removedFromBuild: Set<AppFeature> = []

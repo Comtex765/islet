@@ -774,6 +774,126 @@ struct NotchControlSurface: ViewModifier {
     }
 }
 
+/// The face every tile in the island shares: the destination's symbol on a
+/// colored rounded square, as the system draws app icons, and its name. A
+/// narrow tile stacks the two, centered, so every tile in a row lines up
+/// whatever its name; a wide one lays them in a row, symbol first, with a
+/// line on what the tool does, so it never reads as an empty card. A
+/// keyboard shortcut waits as a quiet hint; the tooltip says it in full.
+struct NotchTileFace: View {
+    let symbol: String
+    let tint: Color
+    let title: String
+    /// What the destination does, shown when the tile is wide enough.
+    var detail: String? = nil
+    var shortcut: String? = nil
+    /// The page the island is showing now.
+    var current = false
+    /// Something needs the user before the tool can work.
+    var attention = false
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// From this width a tile is a row: about two narrow tiles side by side.
+    static let rowWidth: CGFloat = 150
+
+    var body: some View {
+        // The row's ideal width is pinned, so the choice depends only on the
+        // room the tile gets, never on how long its text is.
+        ViewThatFits(in: .horizontal) {
+            row.frame(minWidth: Self.rowWidth, idealWidth: Self.rowWidth, maxWidth: .infinity,
+                      maxHeight: .infinity)
+            stack
+        }
+        .foregroundStyle(.white)
+        .overlay(alignment: .topLeading) {
+            if current {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.75))
+                    .padding(7)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var stack: some View {
+        VStack(spacing: 8) {
+            badge(side: 32)
+            Text(title)
+                .font(.system(size: 11.5, weight: .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) {
+            if let shortcut { hint(shortcut).padding(.top, 8).padding(.trailing, 9) }
+        }
+    }
+
+    private var row: some View {
+        HStack(spacing: 11) {
+            badge(side: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(title)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Spacer(minLength: 0)
+                    if let shortcut { hint(shortcut) }
+                }
+                if let detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.white.opacity(contrast == .increased ? 0.85 : 0.6))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.leading, 13)
+        .padding(.trailing, 11)
+    }
+
+    private func hint(_ shortcut: String) -> some View {
+        Text(shortcut)
+            .font(.system(size: 10, weight: .medium, design: .rounded))
+            .foregroundStyle(.white.opacity(contrast == .increased ? 0.8 : 0.45))
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityHidden(true)
+    }
+
+    private func badge(side: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: side * 0.28, style: .continuous)
+        return shape
+            .fill(LinearGradient(colors: [tint, tint.opacity(0.74)], startPoint: .top, endPoint: .bottom))
+            .overlay {
+                // A lit top edge, as glass catches light, so the square holds
+                // its shape over a dark island and over clear glass alike.
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.04)],
+                                                  startPoint: .top, endPoint: .bottom), lineWidth: 0.5)
+            }
+            .frame(width: side, height: side)
+            .overlay {
+                Image(systemName: symbol)
+                    .font(.system(size: (side * 0.47).rounded(), weight: .semibold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.18), radius: 0.5, y: 0.5)
+            }
+            .overlay(alignment: .topTrailing) {
+                if attention {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white, .orange)
+                        .offset(x: 5, y: -5)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
 /// One entry of a native menu popped up from a SwiftUI control.
 struct NotchMenuItem {
     let title: String
