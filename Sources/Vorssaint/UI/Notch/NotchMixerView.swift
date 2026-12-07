@@ -23,6 +23,7 @@ struct NotchMixerView: View {
     @State private var dropTarget: MixerAppDropTarget?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.notchSettingsPreview) private var preview
+    @Environment(\.colorSchemeContrast) private var contrast
     private static let masterWidth: CGFloat = 72
     private static let columnWidth: CGFloat = 96
     private var faderHeight: CGFloat { max(NotchLayout.mixerMinimumHeight, size.height) }
@@ -171,12 +172,12 @@ struct NotchMixerView: View {
             HStack(alignment: .center, spacing: 7) {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     Text(title.uppercased())
-                        .font(.system(size: 9.5, weight: .bold))
-                        .tracking(0.8)
-                        .foregroundStyle(.white.opacity(0.5))
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(0.7)
+                        .foregroundStyle(NotchMixerLine.ink(0.62, contrast))
                     Text(caption)
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.3))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(NotchMixerLine.ink(0.45, contrast))
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -186,7 +187,7 @@ struct NotchMixerView: View {
                 accessory()
             }
             .padding(.leading, 6)
-            .frame(minHeight: 18)
+            .frame(minHeight: 22)
             content()
         }
     }
@@ -846,11 +847,25 @@ private enum NotchMixerLine {
     static let trackThickness: CGFloat = 4
     static let sliderHeight: CGFloat = 17
     static let iconSide: CGFloat = 24
+    /// The least a control under the pointer answers to.
+    static let target: CGFloat = 28
     static let nameWidth: CGFloat = 112
     static let percentWidth: CGFloat = 38
-    static let hairline = Color.white.opacity(0.08)
-    /// An app that is quiet steps back, so the one sounding leads the eye.
-    static let quietLevel = Color(white: 0.62)
+    static let hairline = Color.white.opacity(0.1)
+    /// Concentric with the island's 28-point corners twelve points in, and
+    /// the hover wash concentric with the panel.
+    static let panelRadius: CGFloat = 16
+    static let panelInset: CGFloat = 2
+    static var rowRadius: CGFloat { panelRadius - panelInset - 1 }
+    /// An app that is quiet steps back, so the one sounding leads the eye,
+    /// still well clear of the glass behind it.
+    static let quietLevel = Color(white: 0.68)
+
+    /// Text over clear glass stays legible whatever lies behind the island,
+    /// and more so with Increase Contrast.
+    static func ink(_ level: Double, _ contrast: ColorSchemeContrast) -> Color {
+        .white.opacity(contrast == .increased ? min(1, level + 0.25) : level)
+    }
 
     /// The rows of one group share a single glass panel, split by hairlines,
     /// one or two to a row.
@@ -875,8 +890,8 @@ private enum NotchMixerLine {
                     }
             }
         }
-        .padding(2)
-        .modifier(NotchControlSurface(cornerRadius: 14))
+        .padding(panelInset)
+        .modifier(NotchControlSurface(cornerRadius: panelRadius))
     }
 
     static func row<Content: View>(hovering: Bool, @ViewBuilder _ content: () -> Content) -> some View {
@@ -886,7 +901,7 @@ private enum NotchMixerLine {
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity)
             .background {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: rowRadius, style: .continuous)
                     .fill(.white.opacity(hovering ? 0.05 : 0))
                     .padding(1)
                     .allowsHitTesting(false)
@@ -897,29 +912,45 @@ private enum NotchMixerLine {
     /// The name, and under it what the level belongs to in a quieter voice.
     static func name(_ title: String, detail: String?, detailHelp: String? = nil,
                      badge: String? = nil, quiet: Bool = false) -> some View {
+        NotchMixerLineName(title: title, detail: detail, detailHelp: detailHelp, badge: badge, quiet: quiet)
+    }
+}
+
+/// The name, and under it what the level belongs to in a quieter voice.
+private struct NotchMixerLineName: View {
+    let title: String
+    let detail: String?
+    let detailHelp: String?
+    let badge: String?
+    let quiet: Bool
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 Text(title)
                     .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.white.opacity(quiet ? 0.6 : 0.94))
+                    .foregroundStyle(NotchMixerLine.ink(quiet ? 0.66 : 0.95, contrast))
                     .lineLimit(1)
                 if let badge {
                     Image(systemName: badge).font(.system(size: 7, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.45))
+                        .foregroundStyle(NotchMixerLine.ink(0.55, contrast))
                 }
             }
             if let detail {
                 Text(detail)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(NotchMixerLine.ink(0.55, contrast))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(detailHelp ?? detail)
             }
         }
-        .frame(width: nameWidth, alignment: .leading)
+        .frame(width: NotchMixerLine.nameWidth, alignment: .leading)
     }
+}
 
+extension NotchMixerLine {
     static func level(_ value: Binding<Double>, label: String, range: ClosedRange<Double> = 0...1,
                       tint: Color = .white, marker: Double? = nil, valueLabel: String? = nil,
                       eases: Bool = false) -> some View {
@@ -932,28 +963,29 @@ private enum NotchMixerLine {
 }
 
 /// The Mac's lines lead with their symbol on a round tile; a click mutes.
+/// Every button here answers the pointer as the island's others do, lifting
+/// under it and settling when pressed, over at least a 28-point target.
 private struct NotchMixerGlyphToggle: View {
     let symbol: String
     let muted: Bool
     let label: String
     let action: () -> Void
-    @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(.white.opacity(muted || isEnabled ? 0.95 : 0.4))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(muted || isEnabled ? 0.95 : 0.45))
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: NotchMixerLine.iconSide, height: NotchMixerLine.iconSide)
                 .background(Circle().fill(muted ? Color.red.opacity(0.85)
-                                          : .white.opacity(hovering && isEnabled ? 0.22 : 0.13)))
+                                          : .white.opacity(contrast == .increased ? 0.24 : 0.14)))
+                .frame(width: NotchMixerLine.target, height: NotchMixerLine.target)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.15), value: hovering)
+        .buttonStyle(NotchButtonStyle(cornerRadius: NotchMixerLine.target / 2))
         .help(label)
         .accessibilityLabel(label)
     }
@@ -965,30 +997,35 @@ private struct NotchMixerPillButton: View {
     let title: String
     let help: String
     let action: () -> Void
-    @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: symbol)
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: 9, weight: .bold))
                     .contentTransition(.symbolEffect(.replace))
                 Text(title)
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .lineLimit(1)
             }
-            .foregroundStyle(.white.opacity(isEnabled ? 0.85 : 0.3))
-            .padding(.horizontal, 8)
-            .frame(height: 18)
-            .background(Capsule().fill(.white.opacity(hovering && isEnabled ? 0.18 : 0.09)))
+            .foregroundStyle(.white.opacity(isEnabled ? 0.9 : 0.4))
+            .padding(.horizontal, 9)
+            .frame(height: 22)
+            .background(Capsule().fill(.white.opacity(contrast == .increased ? 0.2 : 0.1)))
+            .overlay {
+                if contrast == .increased {
+                    Capsule().strokeBorder(.white.opacity(0.35), lineWidth: 0.5)
+                }
+            }
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NotchButtonStyle(cornerRadius: 11))
         .fixedSize()
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.15), value: hovering)
         .help(help)
+        .accessibilityLabel(title)
+        .accessibilityHint(help)
     }
 }
 
@@ -997,21 +1034,20 @@ private struct NotchMixerMuteButton: View {
     let muted: Bool
     let label: String
     let action: () -> Void
-    @State private var hovering = false
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Button(action: action) {
             Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(muted ? Color.red : .white.opacity(hovering ? 0.95 : 0.55))
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(muted ? Color.red : .white.opacity(contrast == .increased ? 0.9 : 0.65))
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(muted ? Color.red.opacity(0.18) : .white.opacity(hovering ? 0.12 : 0)))
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(muted ? Color.red.opacity(0.2) : .clear))
+                .frame(width: NotchMixerLine.target, height: NotchMixerLine.target)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.15), value: hovering)
+        .buttonStyle(NotchButtonStyle(cornerRadius: NotchMixerLine.target / 2))
         .help(label)
         .accessibilityLabel(label)
     }
@@ -1202,7 +1238,7 @@ private struct NotchMixerAppLine: View {
                                 badge: isPinned ? "pin.fill" : nil, quiet: quiet)
             if app.isBypassed {
                 Text(app.supportsVolumeOverride ? sharingStrings.protectedCaption : l10n.s.mixerBypassedCaption)
-                    .font(.system(size: 9.5)).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 NotchMixerLine.level(Binding(get: { playerLevel ?? app.volume }, set: { setLevel($0) }),
@@ -1214,7 +1250,7 @@ private struct NotchMixerAppLine: View {
                                      maximum: playerLevel == nil ? Int(AppVolumeMixer.maxVolume * 100) : 100,
                                      editorID: "notch-line-app:\(app.id)", editingID: $editingVolumeID,
                                      label: app.name,
-                                     tint: boosting ? .orange : .white.opacity(quiet ? 0.5 : 0.8),
+                                     tint: boosting ? .orange : .white.opacity(quiet ? 0.62 : 0.85),
                                      boosting: boosting, width: NotchMixerLine.percentWidth, height: 16) { setLevel($0) }
                 NotchMixerMuteButton(muted: muted, label: muted ? l10n.s.actionUnmute : l10n.s.actionMute) {
                     mixer.toggleMute(app)
@@ -1245,7 +1281,7 @@ private struct NotchMixerAppLine: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.7))
-                .frame(width: 14, height: NotchMixerLine.iconSide)
+                .frame(width: 20, height: NotchMixerLine.target)
                 .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)

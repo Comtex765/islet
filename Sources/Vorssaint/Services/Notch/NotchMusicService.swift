@@ -17,7 +17,20 @@ final class NotchMusicService: ObservableObject {
     @Published private(set) var awaitingPlayback = false
     @Published private(set) var artwork: NSImage?
     @Published private(set) var artworkTint: NotchArtworkTint?
-    @Published private(set) var commandFailed = false
+    /// A failed command says so in place of the artist for a few seconds,
+    /// then the line goes back to the song: an old failure is not news.
+    @Published private(set) var commandFailed = false {
+        didSet {
+            // Each new failure gets its own few seconds.
+            failureExpiry?.cancel()
+            failureExpiry = nil
+            guard commandFailed else { return }
+            let expiry = DispatchWorkItem { [weak self] in self?.commandFailed = false }
+            failureExpiry = expiry
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: expiry)
+        }
+    }
+    private var failureExpiry: DispatchWorkItem?
     @Published private(set) var commandPending = false
     @Published private(set) var automationAvailability: NotchMusicAutomation.Availability?
     @Published private(set) var requestingAutomation = false
