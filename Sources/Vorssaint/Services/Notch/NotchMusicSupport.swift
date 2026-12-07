@@ -241,11 +241,12 @@ struct NotchPreviewGuard {
     private var candidateSince: Date?
 
     /// Whether `next` should wait instead of replacing `current`.
-    mutating func holds(current: NotchPlayback?, next: NotchPlayback?, now: Date) -> Bool {
-        guard Self.isEnabled, let current, current.isPlaying, let next,
+    mutating func holds(current: NotchPlayback?, next: NotchPlayback?, now: Date,
+                        enabled: Bool = Self.isEnabled) -> Bool {
+        guard enabled, let current, current.isPlaying, let next,
               let app = next.track.appBundleIdentifier, Self.browsers.contains(app),
               current.track.appBundleIdentifier == app,
-              !NotchPlayback.sameRecording(current, next) else {
+              !NotchPlayback.sameRecording(current, next), !Self.sameVideo(current, next) else {
             reset()
             return false
         }
@@ -259,5 +260,17 @@ struct NotchPreviewGuard {
     mutating func reset() {
         candidate = nil
         candidateSince = nil
+    }
+
+    /// A browser can publish the same video as a new item when it pauses or
+    /// resumes, so its title and channel say which video it is. Held as
+    /// another video, a pause would never replace the playing one.
+    static func sameVideo(_ first: NotchPlayback, _ second: NotchPlayback) -> Bool {
+        func cleaned(_ text: String?) -> String {
+            (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let title = cleaned(first.track.title)
+        return !title.isEmpty && title == cleaned(second.track.title)
+            && cleaned(first.track.artist) == cleaned(second.track.artist)
     }
 }

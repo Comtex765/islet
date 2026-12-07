@@ -195,6 +195,7 @@ enum NotchMusicHardeningTests {
         sourcePreference(suite)
         artworkInheritance(suite)
         trackChanges(suite)
+        browserPreviewGuard(suite)
         playbackGap(suite)
         standInGap(suite)
         NotchPlaybackRoutingTests.run(suite)
@@ -336,6 +337,31 @@ enum NotchMusicHardeningTests {
         suite.expect(service.launches == 3 && !service.includeOtherPlayers && service.restoringSource,
                      "turning the option off restores music-only discovery without losing the chosen source")
         service.stop()
+    }
+
+    /// A browser that publishes its video as a new item on pause or resume
+    /// still pauses and resumes the island at once; a hover preview of
+    /// another video still waits.
+    private static func browserPreviewGuard(_ suite: TestSuite) {
+        func reading(_ title: String, playing: Bool, revision: UUID) -> NotchPlayback {
+            var playback = NotchPlayback(
+                track: RadialNowPlayingSnapshot(title: title, artist: "Channel", album: nil, artworkData: nil,
+                                                appBundleIdentifier: "com.brave.Browser", appPID: 709),
+                isPlaying: playing, elapsed: 30, duration: 600, rate: playing ? 1 : 0, sampledAt: Date(), canSeek: true)
+            playback.commandContext = NotchPlaybackContext(pid: 709, revision: revision)
+            return playback
+        }
+        let now = Date()
+        var guardian = NotchPreviewGuard()
+        let watching = reading("Video", playing: true, revision: UUID())
+        suite.expect(!guardian.holds(current: watching, next: reading("Video", playing: false, revision: UUID()),
+                                     now: now, enabled: true),
+                     "a pause the browser publishes as a new item replaces the playing video at once")
+        suite.expect(guardian.holds(current: watching, next: reading("Preview", playing: true, revision: UUID()),
+                                    now: now, enabled: true)
+                     && guardian.holds(current: watching, next: reading("Preview", playing: false, revision: UUID()),
+                                       now: now, enabled: true),
+                     "a hover preview of another video still waits")
     }
 
     /// The island announces a new song, never what a playing song keeps
