@@ -46,6 +46,8 @@ struct ShortcutsSettings: View {
                     .foregroundStyle(.secondary)
             }
 
+            if KeyRemapSupport.isAvailable { KeyRemapSettingsSection() }
+
             ForEach(visibleGroups, id: \.self) { group in
                 Section(groupTitle(group)) {
                     ForEach(featuresWithShortcuts(in: group), id: \.self) { feature in
