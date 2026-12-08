@@ -77,6 +77,12 @@ struct ClipboardHistoryImageEditorTests {
                             of: directory.appendingPathComponent("missing.png"), created: .now) == nil,
                          "a missing stored image yields no copy")
             for url in [copied, second].compactMap({ $0 }) { try? FileManager.default.removeItem(at: url) }
+            suite.expect(ClipboardPreviewSupport.isNewFromClipboard(commandCharacter: "N", modifierMask: 0),
+                         "Open in Preview presses Preview's ⌘N, New from Clipboard, so ⌘S asks where to save")
+            suite.expect(!ClipboardPreviewSupport.isNewFromClipboard(commandCharacter: "N", modifierMask: 1)
+                         && !ClipboardPreviewSupport.isNewFromClipboard(commandCharacter: "O", modifierMask: 0)
+                         && !ClipboardPreviewSupport.isNewFromClipboard(commandCharacter: nil, modifierMask: 0),
+                         "no other Preview command is mistaken for New from Clipboard")
             let image = ClipboardHistoryImageSupport.editorImage(for: entry, directory: directory)
             var rect = CGRect(origin: .zero, size: image?.size ?? .zero)
             let original = image?.cgImage(forProposedRect: &rect, context: nil, hints: nil)

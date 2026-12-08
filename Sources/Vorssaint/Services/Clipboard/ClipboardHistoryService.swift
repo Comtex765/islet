@@ -659,18 +659,36 @@ final class ClipboardHistoryService: ObservableObject {
               (name as NSString).lastPathComponent == name,
               let directory = ClipboardImageStore.directory else { return }
         let source = directory.appendingPathComponent(name)
+        hideHistoryWindow()
+        (NSApp.delegate as? AppDelegate)?.closePopover()
+        // The image goes on the clipboard and Preview makes a new document
+        // from it: a document with no file yet, so ⌘S asks where to save it.
+        copy(entry) { copied in
+            NotchService.shared.perform {
+                guard copied else {
+                    Self.openTemporaryCopyInPreview(of: source, created: entry.copiedAt)
+                    return
+                }
+                ClipboardPreviewSupport.openNewFromClipboard { opened in
+                    if !opened {
+                        Self.openTemporaryCopyInPreview(of: source, created: entry.copiedAt)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Without Accessibility Preview can only be handed a file: a copy, so
+    /// its edits never reach history.
+    private static func openTemporaryCopyInPreview(of source: URL, created: Date) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let copy = ClipboardPreviewSupport.temporaryCopy(of: source, created: entry.copiedAt)
+            let copy = ClipboardPreviewSupport.temporaryCopy(of: source, created: created)
             DispatchQueue.main.async {
                 guard let copy else {
                     NSSound.beep()
                     return
                 }
-                self.hideHistoryWindow()
-                (NSApp.delegate as? AppDelegate)?.closePopover()
-                NotchService.shared.perform {
-                    ClipboardPreviewSupport.openInPreview(copy)
-                }
+                ClipboardPreviewSupport.openInPreview(copy)
             }
         }
     }
