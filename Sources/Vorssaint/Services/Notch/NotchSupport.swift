@@ -210,8 +210,9 @@ enum NotchPageTop: Equatable {
 extension NotchModule {
     var pageTop: NotchPageTop {
         switch self {
-        // The personal build keeps the whole top row for the island's buttons.
-        case .music: return NotchMusicShortcutSupport.isEnabled ? .row : .wrapsCamera
+        // The cover rises beside the camera; the personal build keeps the
+        // row's other side for Explore and Keep open.
+        case .music: return .wrapsCamera
         case .system: return .none
         default: return .row
         }
@@ -2754,7 +2755,7 @@ struct NotchGeometry: Equatable {
     /// The camera's row the player starts with, which its cover tucks into;
     /// none where the island has no room beside a camera.
     var musicBandHeight: CGFloat {
-        headerCameraGap > 0 && !NotchMusicShortcutSupport.isEnabled ? headerRowHeight : 0
+        headerCameraGap > 0 ? headerRowHeight : 0
     }
     /// The player's height at rest. The island keeps this room for it, and
     /// the page holds it there while lyrics or the queue grow the island.

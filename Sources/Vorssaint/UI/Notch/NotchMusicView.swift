@@ -36,9 +36,9 @@ struct NotchMusicView: View {
     }
     /// The page starts at the top of the row beside the camera, where the
     /// cover tucks in beside it; without one the cover leads the page.
-    /// Whether the cover reaches up beside the camera. The personal build
-    /// leaves that row to the island's buttons instead.
-    private var wrapsCamera: Bool { band.besideCamera && !NotchMusicShortcutSupport.isEnabled }
+    /// Whether the cover reaches up beside the camera, as it does in the
+    /// personal build too, with Explore and Keep open across from it.
+    private var wrapsCamera: Bool { band.besideCamera }
     private var bandHeight: CGFloat { wrapsCamera ? band.height : 0 }
 
     var body: some View {
@@ -73,6 +73,15 @@ struct NotchMusicView: View {
                 // The cover's side of the row is free while the player is away.
                 Color.clear.frame(height: reserve - NotchLayout.rowSpacing)
                     .overlay(alignment: .topLeading) { sectionsButton.frame(height: band.height) }
+                    // The personal build's lyrics and queue left with the
+                    // player's buttons, so they come here to close the list.
+                    .overlay(alignment: .topLeading) {
+                        if NotchMusicShortcutSupport.isEnabled {
+                            HStack(spacing: 6) { extraButtons }
+                                .frame(height: band.height)
+                                .padding(.leading, band.pageSectionsButton ? sectionsButtonWidth : 0)
+                        }
+                    }
             } else {
                 HStack(spacing: 6) { Spacer(minLength: 0); extraButtons; sectionsButton }.frame(height: 28)
             }
@@ -91,9 +100,8 @@ struct NotchMusicView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Beside the camera the row holds the song's extras, across from the cover.
         .notchBand(leading: {
-            // The personal build puts the queue and lyrics on the left of the
-            // row, beside Explore and Keep open.
-            if NotchMusicShortcutSupport.isEnabled, service.playback != nil { extraButtons }
+            // The cover takes the row's left side.
+            EmptyView()
         }, trailing: {
             if band.besideCamera, service.playback != nil, !NotchMusicShortcutSupport.isEnabled { extraButtons }
         })
@@ -255,10 +263,20 @@ struct NotchMusicView: View {
         }
     }
 
+    /// The corner's toggles; the personal build keeps them by the playback buttons.
+    @ViewBuilder private var cornerExtras: some View {
+        if !NotchMusicShortcutSupport.isEnabled { extraButtons }
+    }
+
+    /// What the page's own sections button takes, with home beside it.
+    private var sectionsButtonWidth: CGFloat {
+        NotchBand.sectionsButtonRoom * (NotchHomeSupport.isEnabled && NotchHomeSupport.home != .music ? 2 : 1)
+    }
+
     /// The island's way to its sections where its row does not hold it.
     @ViewBuilder private var sectionsButton: some View {
         if band.pageSectionsButton { NotchSectionsButton(action: NotchService.shared.toggleSections) }
-        if band.pageSectionsButton, NotchHomeSupport.isEnabled {
+        if band.pageSectionsButton, NotchHomeSupport.isEnabled, NotchHomeSupport.home != .music {
             NotchIconButton(symbol: "house", title: NotchHomeStrings.localized(l10n.language).home) {
                 NotchService.shared.select(NotchHomeSupport.home)
             }
@@ -293,8 +311,13 @@ struct NotchMusicView: View {
             Color.clear.frame(width: slot).overlay { leading() }
             middle(slot).frame(width: slot * 3)
             Color.clear.frame(width: slot).overlay {
-                // The personal build keeps the output beside the song instead.
-                if AppFeature.mixer.isAvailable, !NotchMusicShortcutSupport.isEnabled { NotchMusicOutputButton() }
+                // The personal build keeps the output beside the song, and
+                // its lyrics and queue here, across from shuffle.
+                if NotchMusicShortcutSupport.isEnabled {
+                    if service.playback != nil { HStack(spacing: 6) { extraButtons } }
+                } else if AppFeature.mixer.isAvailable {
+                    NotchMusicOutputButton()
+                }
             }
         }
         .frame(height: NotchLayout.musicTransportHeight)
@@ -304,8 +327,8 @@ struct NotchMusicView: View {
     /// of buttons, as a phone's island lays out its player.
     private func player(_ playback: NotchPlayback) -> some View {
         VStack(spacing: 0) {
-            head(corner: !wrapsCamera && !NotchMusicShortcutSupport.isEnabled
-                 && (showsLyrics || showsQueue || band.pageSectionsButton)) {
+            head(corner: !wrapsCamera && (band.pageSectionsButton
+                 || (!NotchMusicShortcutSupport.isEnabled && (showsLyrics || showsQueue)))) {
                 Button { RadialNowPlayingApplication.open(playback.track) } label: {
                     NotchArtwork(image: service.artwork, size: NotchLayout.musicArtworkSize, source: playback.track)
                         .scaleEffect(playback.isPlaying || reduceMotion ? 1 : 0.94)
@@ -334,8 +357,7 @@ struct NotchMusicView: View {
                 // Quiet beside the song, as the timeline's times are. The
                 // bars rest flat while paused, so the title keeps its width.
                 if NotchMusicShortcutSupport.isEnabled {
-                    // Where the song's bars were: the queue or lyrics, and the output it plays to.
-                    if wrapsCamera { extraButtons }
+                    // Where the song's bars were: the output it plays to.
                     if AppFeature.mixer.isAvailable { NotchMusicOutputButton(compact: true) }
                 } else {
                     NotchLiveEqualizerBars(isPlaying: playback.isPlaying, bars: 4, barWidth: 2.5, height: 15,
@@ -343,7 +365,7 @@ struct NotchMusicView: View {
                 }
                 if band.besideCamera { sectionsButton }
             } corner: {
-                extraButtons
+                cornerExtras
                 sectionsButton
             }
             if NotchMusicShortcutSupport.showsTimeline(hasPlayback: true, duration: playback.duration) {

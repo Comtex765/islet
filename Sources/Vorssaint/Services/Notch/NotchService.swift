@@ -896,8 +896,15 @@ final class NotchService: ObservableObject {
     func previewGeometry(for module: NotchModule) -> NotchGeometry {
         var result = geometry.page(module, controls: NotchSupport.controls(),
                                    sectionsButton: !NotchQuickAccessConfiguration.current().actions.contains(.explore))
-        if result.pageTop == .wrapsCamera { result.pageTrailingControls = playerToggleCount }
+        if result.pageTop == .wrapsCamera { result.pageTrailingControls = playerRowControls }
         return result
+    }
+
+    /// What the player's row holds past the sections button: Keep open in
+    /// the personal build, whose lyrics and queue sit by the playback
+    /// buttons; elsewhere the lyrics and queue toggles.
+    private var playerRowControls: Int {
+        NotchMusicShortcutSupport.isEnabled ? 1 : playerToggleCount
     }
 
     /// The lyrics and queue toggles the player hands its row while a song
@@ -961,7 +968,7 @@ final class NotchService: ObservableObject {
         result.requiresFullWidthHeader = selected == .captures && captureActions != nil
             && !showingSections && !showingAppPanel && selectedMetric == nil
         result.pageTop = expandedPageTop
-        if result.pageTop == .wrapsCamera { result.pageTrailingControls = playerToggleCount }
+        if result.pageTop == .wrapsCamera { result.pageTrailingControls = playerRowControls }
         // Under a preset each page takes the width it needs, up to the
         // preset's; the gallery, details and the empty island keep the chosen
         // width, and lead their row with their own way back instead of the
