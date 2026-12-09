@@ -152,12 +152,11 @@ struct NotchSectionsView: View {
         let highlighted = service.highlightedSection == module
         let current = service.selected == module
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        let shortcut = "⌥⌘" + module.shortcutKey.uppercased()
         return Button {
             if NotchExploreSupport.isEnabled { service.openExploreTile(.module(module)) } else { service.select(module) }
         } label: {
             NotchTileFace(symbol: module.symbol, tint: Self.tint(for: module), title: module.title(l10n.language),
-                          shortcut: shortcut, current: current)
+                          current: current)
                 .frame(maxWidth: .infinity)
                 .frame(height: NotchLayout.sectionTileHeight)
                 .modifier(NotchControlSurface(cornerRadius: 16, selected: highlighted))
@@ -172,7 +171,7 @@ struct NotchSectionsView: View {
         .accessibilityIdentifier("notch.module.\(module.rawValue)")
         // A stepped-away row sits under the header, clipped; it keeps no
         // tooltip there.
-        .help(visible ? module.title(l10n.language) + "  " + shortcut : "")
+        .help(visible ? module.title(l10n.language) : "")
     }
 
     /// Each page keeps a color of its own, as the system's own apps do, so

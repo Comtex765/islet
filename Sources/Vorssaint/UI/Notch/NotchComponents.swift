@@ -780,15 +780,13 @@ struct NotchControlSurface: ViewModifier {
 /// colored rounded square, as the system draws app icons, and its name. A
 /// narrow tile stacks the two, centered, so every tile in a row lines up
 /// whatever its name; a wide one lays them in a row, symbol first, with a
-/// line on what the tool does, so it never reads as an empty card. A
-/// keyboard shortcut waits as a quiet hint; the tooltip says it in full.
+/// line on what the tool does, so it never reads as an empty card.
 struct NotchTileFace: View {
     let symbol: String
     let tint: Color
     let title: String
     /// What the destination does, shown when the tile is wide enough.
     var detail: String? = nil
-    var shortcut: String? = nil
     /// The page the island is showing now.
     var current = false
     /// Something needs the user before the tool can work.
@@ -828,23 +826,16 @@ struct NotchTileFace: View {
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .topTrailing) {
-            if let shortcut { hint(shortcut).padding(.top, 8).padding(.trailing, 9) }
-        }
     }
 
     private var row: some View {
         HStack(spacing: 11) {
             badge(side: 36)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(title)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                    Spacer(minLength: 0)
-                    if let shortcut { hint(shortcut) }
-                }
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 if let detail, !detail.isEmpty {
                     Text(detail)
                         .font(.system(size: 10.5))
@@ -856,15 +847,6 @@ struct NotchTileFace: View {
         }
         .padding(.leading, 13)
         .padding(.trailing, 11)
-    }
-
-    private func hint(_ shortcut: String) -> some View {
-        Text(shortcut)
-            .font(.system(size: 10, weight: .medium, design: .rounded))
-            .foregroundStyle(.white.opacity(contrast == .increased ? 0.8 : 0.45))
-            .lineLimit(1)
-            .fixedSize()
-            .accessibilityHidden(true)
     }
 
     private func badge(side: CGFloat) -> some View {

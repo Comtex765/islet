@@ -74,7 +74,7 @@ struct NotchMusicView: View {
                 Color.clear.frame(height: reserve - NotchLayout.rowSpacing)
                     .overlay(alignment: .topLeading) { sectionsButton.frame(height: band.height) }
                     // The personal build's lyrics and queue left with the
-                    // player's buttons, so they come here to close the list.
+                    // song, so they come here to close the list.
                     .overlay(alignment: .topLeading) {
                         if NotchMusicShortcutSupport.isEnabled {
                             HStack(spacing: 6) { extraButtons }
@@ -263,7 +263,7 @@ struct NotchMusicView: View {
         }
     }
 
-    /// The corner's toggles; the personal build keeps them by the playback buttons.
+    /// The corner's toggles; the personal build keeps them beside the song.
     @ViewBuilder private var cornerExtras: some View {
         if !NotchMusicShortcutSupport.isEnabled { extraButtons }
     }
@@ -311,13 +311,8 @@ struct NotchMusicView: View {
             Color.clear.frame(width: slot).overlay { leading() }
             middle(slot).frame(width: slot * 3)
             Color.clear.frame(width: slot).overlay {
-                // The personal build keeps the output beside the song, and
-                // its lyrics and queue here, across from shuffle.
-                if NotchMusicShortcutSupport.isEnabled {
-                    if service.playback != nil { HStack(spacing: 6) { extraButtons } }
-                } else if AppFeature.mixer.isAvailable {
-                    NotchMusicOutputButton()
-                }
+                // The personal build keeps the output beside the song instead.
+                if AppFeature.mixer.isAvailable, !NotchMusicShortcutSupport.isEnabled { NotchMusicOutputButton() }
             }
         }
         .frame(height: NotchLayout.musicTransportHeight)
@@ -357,7 +352,8 @@ struct NotchMusicView: View {
                 // Quiet beside the song, as the timeline's times are. The
                 // bars rest flat while paused, so the title keeps its width.
                 if NotchMusicShortcutSupport.isEnabled {
-                    // Where the song's bars were: the output it plays to.
+                    // Where the song's bars were: the queue or lyrics, and the output it plays to.
+                    extraButtons
                     if AppFeature.mixer.isAvailable { NotchMusicOutputButton(compact: true) }
                 } else {
                     NotchLiveEqualizerBars(isPlaying: playback.isPlaying, bars: 4, barWidth: 2.5, height: 15,

@@ -2433,7 +2433,7 @@ struct UtilityActionButton: View {
     private var islandTile: some View {
         let shape = RoundedRectangle(cornerRadius: tileRadius, style: .continuous)
         return NotchTileFace(symbol: systemImage, tint: tileTint, title: title, detail: caption,
-                             shortcut: shortcutHint, attention: needsAttention)
+                             attention: needsAttention)
             .frame(maxWidth: .infinity)
             .frame(height: NotchLayout.sectionTileHeight)
             .modifier(UtilityTileSurface(inIsland: true, hovering: hovering || keyHighlighted))

@@ -1919,10 +1919,34 @@ final class NotchService: ObservableObject {
     /// Opens one menu panel section from its Explore tile; Back returns to Explore.
     func openPanelSection(_ section: PanelSectionID) {
         MenuPanelFocus.shared.showNormalPanel()
+        if NotchExploreSupport.isEnabled {
+            // Alone from the start, at the size it measured last time, so the
+            // island grows to it once instead of first to the whole panel and
+            // then again as the section measures itself.
+            MenuPanelFocus.shared.showAlone(section)
+            if let size = rememberedAloneSizes[section] {
+                appPanelHeight = size.height
+                appPanelGridWidth = size.grid
+            }
+        }
         open(.controls, appPanel: true)
-        if NotchExploreSupport.isEnabled { MenuPanelFocus.shared.showAlone(section) }
-        else { MenuPanelFocus.shared.focus(section) }
+        if !NotchExploreSupport.isEnabled { MenuPanelFocus.shared.focus(section) }
         appPanelFromExplore = true
+    }
+
+    /// What each section shown alone measured, to open it at that size.
+    private var rememberedAloneSizes: [PanelSectionID: (height: CGFloat?, grid: CGFloat?)] = [:]
+
+    /// The section the panel shows alone, while no tool covers it.
+    private var aloneSectionShowing: PanelSectionID? {
+        guard NotchExploreSupport.isEnabled, expanded, showingAppPanel, !showingSections, !hostedToolOpen
+        else { return nil }
+        return MenuPanelFocus.shared.aloneSection
+    }
+
+    private func rememberAloneSize() {
+        guard let section = aloneSectionShowing else { return }
+        rememberedAloneSizes[section] = (appPanelHeight, appPanelGridWidth ?? rememberedAloneSizes[section]?.grid)
     }
 
     func searchSections(_ query: String) {
@@ -2219,6 +2243,7 @@ final class NotchService: ObservableObject {
         let measured = ceil(height)
         guard appPanelHeight != measured else { return }
         appPanelHeight = measured
+        rememberAloneSize()
         refreshPresentation()
     }
 
@@ -2235,6 +2260,7 @@ final class NotchService: ObservableObject {
     func updateAppPanelGridWidth(_ width: CGFloat?) {
         guard appPanelGridWidth != width else { return }
         appPanelGridWidth = width
+        if width != nil { rememberAloneSize() }
         if expanded, showingAppPanel { refreshPresentation() }
     }
 
