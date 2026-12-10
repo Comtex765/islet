@@ -73,15 +73,6 @@ struct NotchMusicView: View {
                 // The cover's side of the row is free while the player is away.
                 Color.clear.frame(height: reserve - NotchLayout.rowSpacing)
                     .overlay(alignment: .topLeading) { sectionsButton.frame(height: band.height) }
-                    // The personal build's lyrics and queue left with the
-                    // song, so they come here to close the list.
-                    .overlay(alignment: .topLeading) {
-                        if NotchMusicShortcutSupport.isEnabled {
-                            HStack(spacing: 6) { extraButtons }
-                                .frame(height: band.height)
-                                .padding(.leading, band.pageSectionsButton ? sectionsButtonWidth : 0)
-                        }
-                    }
             } else {
                 HStack(spacing: 6) { Spacer(minLength: 0); extraButtons; sectionsButton }.frame(height: 28)
             }
@@ -103,7 +94,8 @@ struct NotchMusicView: View {
             // The cover takes the row's left side.
             EmptyView()
         }, trailing: {
-            if band.besideCamera, service.playback != nil, !NotchMusicShortcutSupport.isEnabled { extraButtons }
+            // The personal build groups them with Explore and Keep open.
+            if band.besideCamera, service.playback != nil { extraButtons }
         })
         .onAppear {
             // A preview in Settings leaves the island's size and extras alone.
@@ -200,9 +192,7 @@ struct NotchMusicView: View {
                     }
                 }
             } accessory: {
-                if NotchMusicShortcutSupport.isEnabled, AppFeature.mixer.isAvailable {
-                    NotchMusicOutputButton(compact: true)
-                }
+                EmptyView()
             } corner: {
                 sectionsButton
             }
@@ -268,11 +258,6 @@ struct NotchMusicView: View {
         if !NotchMusicShortcutSupport.isEnabled { extraButtons }
     }
 
-    /// What the page's own sections button takes, with home beside it.
-    private var sectionsButtonWidth: CGFloat {
-        NotchBand.sectionsButtonRoom * (NotchHomeSupport.isEnabled && NotchHomeSupport.home != .music ? 2 : 1)
-    }
-
     /// The island's way to its sections where its row does not hold it.
     @ViewBuilder private var sectionsButton: some View {
         if band.pageSectionsButton { NotchSectionsButton(action: NotchService.shared.toggleSections) }
@@ -311,8 +296,7 @@ struct NotchMusicView: View {
             Color.clear.frame(width: slot).overlay { leading() }
             middle(slot).frame(width: slot * 3)
             Color.clear.frame(width: slot).overlay {
-                // The personal build keeps the output beside the song instead.
-                if AppFeature.mixer.isAvailable, !NotchMusicShortcutSupport.isEnabled { NotchMusicOutputButton() }
+                if AppFeature.mixer.isAvailable { NotchMusicOutputButton() }
             }
         }
         .frame(height: NotchLayout.musicTransportHeight)
@@ -352,9 +336,9 @@ struct NotchMusicView: View {
                 // Quiet beside the song, as the timeline's times are. The
                 // bars rest flat while paused, so the title keeps its width.
                 if NotchMusicShortcutSupport.isEnabled {
-                    // Where the song's bars were: the queue or lyrics, and the output it plays to.
-                    extraButtons
-                    if AppFeature.mixer.isAvailable { NotchMusicOutputButton(compact: true) }
+                    // The queue and lyrics sit in the camera's row; without
+                    // one, beside the song.
+                    if !wrapsCamera { extraButtons }
                 } else {
                     NotchLiveEqualizerBars(isPlaying: playback.isPlaying, bars: 4, barWidth: 2.5, height: 15,
                                            tint: .white.opacity(0.5))
@@ -532,11 +516,14 @@ private struct NotchMusicOutputButton: View {
 
     var body: some View {
         NotchMenuButton(title: l10n.s.mixerSystemOutputTitle, items: items, cornerRadius: 22) {
+            let glass = NotchGlassControls.shown(on: glassSurface)
+            // Across from shuffle it takes the same round plate.
             Image(systemName: symbol)
                 .font(.system(size: compact ? 13 : 16, weight: .semibold))
-                .foregroundStyle(.white.opacity(compact ? 0.7 : 0.55))
+                .foregroundStyle(.white.opacity(compact ? 0.7 : glass ? 0.8 : 0.55))
+                .frame(width: compact ? 28 : 32, height: compact ? 28 : 32)
+                .modifier(NotchGlassPlate(glass: glass) { $0 })
                 .frame(width: compact ? 28 : 44, height: compact ? 28 : 44)
-                .modifier(NotchGlassPlate(glass: compact && NotchGlassControls.shown(on: glassSurface)) { $0 })
                 .contentShape(Circle())
         }
         .help(mixer.outputSwitchError ?? deviceName)

@@ -900,11 +900,10 @@ final class NotchService: ObservableObject {
         return result
     }
 
-    /// What the player's row holds past the sections button: Keep open in
-    /// the personal build, whose lyrics and queue sit by the playback
-    /// buttons; elsewhere the lyrics and queue toggles.
+    /// What the player's row holds past the sections button: its lyrics and
+    /// queue toggles, and Keep open in the personal build.
     private var playerRowControls: Int {
-        NotchMusicShortcutSupport.isEnabled ? 1 : playerToggleCount
+        NotchMusicShortcutSupport.isEnabled ? 1 + playerToggleCount : playerToggleCount
     }
 
     /// The lyrics and queue toggles the player hands its row while a song
@@ -977,7 +976,10 @@ final class NotchService: ObservableObject {
             result.pageContentWidth = NotchLayout.naturalContentWidth(selected, controls: homeControls,
                                                                       within: geometry.contentWidth)
             if NotchHomeSupport.isEnabled, selected == .music {
-                result.compactRowWing = 2 * 28 + 6 + NotchBand.cameraClearance + 10
+                // The row holds the queue and lyrics, Explore and Keep open,
+                // 28 points each and 6 apart, in a glass capsule 2 points round them.
+                let buttons = CGFloat(2 + playerToggleCount)
+                result.compactRowWing = buttons * 28 + (buttons - 1) * 6 + 4 + NotchBand.cameraClearance
             }
             if NotchHomeSupport.isEnabled, selected == .notifications {
                 result.notificationCount = notificationListCount

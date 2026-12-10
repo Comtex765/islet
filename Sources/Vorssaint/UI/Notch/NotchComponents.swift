@@ -149,9 +149,11 @@ struct NotchIconButton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.notchGlassSurface) private var glassSurface
+    @Environment(\.notchGlassGrouped) private var grouped
 
     var body: some View {
-        let glass = NotchGlassControls.shown(on: glassSurface)
+        // Inside a glass group the group is the glass; the button only lights.
+        let glass = NotchGlassControls.shown(on: glassSurface) && !grouped
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .medium))
@@ -161,15 +163,53 @@ struct NotchIconButton: View {
                 .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: symbol)
                 .frame(width: 28, height: 28)
                 .modifier(NotchGlassPlate(selected: selected, glass: glass) {
-                    $0.background(.white.opacity(selected ? 0.12 : 0),
-                                  in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    if grouped {
+                        $0.background(.white.opacity(selected ? 0.2 : 0), in: Circle()).contentShape(Circle())
+                    } else {
+                        $0.background(.white.opacity(selected ? 0.12 : 0),
+                                      in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    }
                 })
         }
-        .buttonStyle(NotchButtonStyle(cornerRadius: glass ? 14 : 9, lifts: !glass, highlights: !glass))
+        .buttonStyle(NotchButtonStyle(cornerRadius: glass || grouped ? 14 : 9, lifts: !glass && !grouped,
+                                      highlights: !glass))
         .help(title)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Related buttons share one glass capsule, as a toolbar groups its
+/// controls; inside it each button only lights under the pointer.
+struct NotchGlassGroup: ViewModifier {
+    let active: Bool
+
+    func body(content: Content) -> some View {
+#if compiler(>=6.2)
+        if #available(macOS 26, *), active {
+            content
+                .environment(\.notchGlassGrouped, true)
+                .padding(2)
+                .glassEffect(.regular, in: Capsule())
+        } else {
+            content
+        }
+#else
+        content
+#endif
+    }
+}
+
+private struct NotchGlassGroupedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// A control drawn inside a glass group, which is its glass.
+    var notchGlassGrouped: Bool {
+        get { self[NotchGlassGroupedKey.self] }
+        set { self[NotchGlassGroupedKey.self] = newValue }
     }
 }
 

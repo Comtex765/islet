@@ -373,6 +373,10 @@ struct NotchView: View {
                 // fit their side, never pushing them under the camera; the menu
                 // offers the same actions either way.
                 let pin = !rowHasPin(band)
+                // The personal player's row is one glass capsule: its queue
+                // and lyrics, Explore and Keep open, as a toolbar groups them.
+                let grouped = musicKeepsButtonsRight && band.besideCamera
+                    && NotchGlassControls.shown(on: usesGlassSurface)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 6) { items.trailing; trailingSections(band); updateControl(band); if pin { pinMark } }
                     HStack(spacing: 6) {
@@ -382,6 +386,7 @@ struct NotchView: View {
                     HStack(spacing: 6) { items.trailing; trailingSections(band); if pin { pinMark } }
                     HStack(spacing: 6) { items.trailing; trailingSections(band) }
                 }
+                .modifier(NotchGlassGroup(active: grouped))
             }
         }
         // The levels ease aside for the reading and back.

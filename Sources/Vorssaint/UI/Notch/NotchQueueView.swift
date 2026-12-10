@@ -4,6 +4,8 @@
 import SwiftUI
 
 struct NotchQueueView: View {
+    /// An overlay scroller's width and a little air.
+    static let scrollerRoom: CGFloat = 14
     let playback: NotchPlayback
     @ObservedObject private var service = NotchMusicService.shared
     @ObservedObject private var l10n = L10n.shared
@@ -15,10 +17,14 @@ struct NotchQueueView: View {
                 Text(text.queue).font(.callout.weight(.semibold))
                 Spacer()
                 if service.queueLoading || service.queueActionPending { ProgressView().controlSize(.mini) }
-                Button { service.refreshQueue() } label: { Image(systemName: "arrow.clockwise") }
+                Button { service.refreshQueue() } label: {
+                    Image(systemName: "arrow.clockwise").frame(width: 28, height: 28).contentShape(Circle())
+                }
                     .buttonStyle(.borderless).disabled(service.queueLoading || service.queueActionPending)
                     .help(text.refresh).accessibilityLabel(text.refresh)
             }
+            // Level with the rows' play buttons, which keep clear of the scroller.
+            .padding(.trailing, Self.scrollerRoom)
             if service.queueActionFailed {
                 Text(text.actionFailed).font(.caption).foregroundStyle(.orange)
             }
@@ -45,6 +51,9 @@ struct NotchQueueView: View {
                         }
                     }
                 }
+                // The scroller runs down the edge beside the rows, never over
+                // their play buttons.
+                .contentMargins(.trailing, Self.scrollerRoom, for: .scrollContent)
                 .notchScrollEdgeFade()
             } else if !service.queueLoading {
                 NotchEmptyView(symbol: "list.bullet", message: service.upcoming == nil ? text.queueUnavailable : text.queueEmpty) {
