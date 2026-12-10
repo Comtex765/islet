@@ -148,23 +148,71 @@ struct NotchIconButton: View {
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.notchGlassSurface) private var glassSurface
 
     var body: some View {
+        let glass = NotchGlassControls.shown(on: glassSurface)
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(selected ? .white : .white.opacity(contrast == .increased ? 0.85 : 0.6))
+                .foregroundStyle(selected || glass ? .white.opacity(selected ? 1 : 0.85)
+                                 : .white.opacity(contrast == .increased ? 0.85 : 0.6))
                 .contentTransition(.symbolEffect(.replace))
                 .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: symbol)
                 .frame(width: 28, height: 28)
-                .background(.white.opacity(selected ? 0.12 : 0),
-                            in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .modifier(NotchGlassPlate(selected: selected, glass: glass) {
+                    $0.background(.white.opacity(selected ? 0.12 : 0),
+                                  in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                })
         }
-        .buttonStyle(NotchButtonStyle(cornerRadius: 9))
+        .buttonStyle(NotchButtonStyle(cornerRadius: glass ? 14 : 9, lifts: !glass, highlights: !glass))
         .help(title)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The personal island draws its controls in Liquid Glass while it shows
+/// glass itself, on macOS 26 and later.
+enum NotchGlassControls {
+    static func shown(on glassSurface: Bool) -> Bool {
+#if compiler(>=6.2)
+        if #available(macOS 26, *) { return NotchHomeSupport.isEnabled && glassSurface }
+#endif
+        return false
+    }
+}
+
+/// A round Liquid Glass plate under an icon button of the personal island,
+/// lit while it is on; it answers the pointer as the system's glass does.
+/// Elsewhere, or without glass, the button keeps its own plate.
+struct NotchGlassPlate<Plain: View>: ViewModifier {
+    var selected = false
+    let glass: Bool
+    /// A colour the glass takes, as a muted line's red.
+    var tint: Color?
+    let plain: (AnyView) -> Plain
+
+    init(selected: Bool = false, glass: Bool, tint: Color? = nil, @ViewBuilder plain: @escaping (AnyView) -> Plain) {
+        self.selected = selected
+        self.glass = glass
+        self.tint = tint
+        self.plain = plain
+    }
+
+    func body(content: Content) -> some View {
+#if compiler(>=6.2)
+        if #available(macOS 26, *), glass {
+            content
+                .glassEffect(.regular.tint(tint ?? (selected ? .white.opacity(0.28) : nil)).interactive(), in: Circle())
+                .contentShape(Circle())
+        } else {
+            plain(AnyView(content))
+        }
+#else
+        plain(AnyView(content))
+#endif
     }
 }
 

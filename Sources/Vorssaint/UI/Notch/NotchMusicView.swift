@@ -462,22 +462,26 @@ private struct NotchMusicSideButton: View {
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.notchGlassSurface) private var glassSurface
     private let height: CGFloat = 44
     private let plate: CGFloat = 32
 
     var body: some View {
+        let glass = NotchGlassControls.shown(on: glassSurface)
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(active ? tint : .white.opacity(isEnabled ? 0.55 : 0.3))
+                .foregroundStyle(active ? tint : .white.opacity(isEnabled ? (glass ? 0.8 : 0.55) : 0.3))
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: plate, height: plate)
-                .background(.white.opacity(active ? 0.12 : 0), in: Circle())
+                .modifier(NotchGlassPlate(selected: active, glass: glass) {
+                    $0.background(.white.opacity(active ? 0.12 : 0), in: Circle())
+                })
                 .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: active)
                 .frame(width: height, height: height)
                 .contentShape(Circle())
         }
-        .buttonStyle(NotchButtonStyle(cornerRadius: height / 2))
+        .buttonStyle(NotchButtonStyle(cornerRadius: height / 2, lifts: !glass, highlights: !glass))
         .help(hint ?? title)
         .accessibilityLabel(title)
         .accessibilityHint(hint ?? "")
@@ -509,6 +513,7 @@ private struct NotchMusicOutputButton: View {
     @ObservedObject private var notch = NotchService.shared
     @ObservedObject private var mixer = AppVolumeMixer.shared
     @ObservedObject private var l10n = L10n.shared
+    @Environment(\.notchGlassSurface) private var glassSurface
 
     private var deviceName: String {
         mixer.outputDevices.first(where: { $0.uid == mixer.currentOutputDeviceUID })?.name ?? l10n.s.mixerSystemOutputTitle
@@ -528,9 +533,10 @@ private struct NotchMusicOutputButton: View {
     var body: some View {
         NotchMenuButton(title: l10n.s.mixerSystemOutputTitle, items: items, cornerRadius: 22) {
             Image(systemName: symbol)
-                .font(.system(size: compact ? 14 : 16, weight: .semibold))
+                .font(.system(size: compact ? 13 : 16, weight: .semibold))
                 .foregroundStyle(.white.opacity(compact ? 0.7 : 0.55))
                 .frame(width: compact ? 28 : 44, height: compact ? 28 : 44)
+                .modifier(NotchGlassPlate(glass: compact && NotchGlassControls.shown(on: glassSurface)) { $0 })
                 .contentShape(Circle())
         }
         .help(mixer.outputSwitchError ?? deviceName)

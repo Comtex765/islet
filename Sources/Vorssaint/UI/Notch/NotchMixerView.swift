@@ -954,11 +954,30 @@ extension NotchMixerLine {
     static func level(_ value: Binding<Double>, label: String, range: ClosedRange<Double> = 0...1,
                       tint: Color = .white, marker: Double? = nil, valueLabel: String? = nil,
                       eases: Bool = false) -> some View {
-        NotchLevelSlider(value: value, label: label, range: range, tint: tint, trackThickness: trackThickness,
-                         marker: marker, valueLabel: valueLabel, easesChanges: eases,
-                         scrollable: false, knob: true, boostTint: .orange)
+        NotchMixerLevel(value: value, label: label, range: range, tint: tint, marker: marker,
+                        valueLabel: valueLabel, eases: eases)
             .frame(height: sliderHeight)
             .frame(maxWidth: .infinity)
+    }
+}
+
+/// A mixer level, its knob in Liquid Glass where the island shows glass.
+private struct NotchMixerLevel: View {
+    @Binding var value: Double
+    let label: String
+    let range: ClosedRange<Double>
+    let tint: Color
+    let marker: Double?
+    let valueLabel: String?
+    let eases: Bool
+    @Environment(\.notchGlassSurface) private var glassSurface
+
+    var body: some View {
+        NotchLevelSlider(value: $value, label: label, range: range, tint: tint,
+                         trackThickness: NotchMixerLine.trackThickness,
+                         marker: marker, valueLabel: valueLabel, easesChanges: eases,
+                         scrollable: false, knob: true, glassKnob: NotchGlassControls.shown(on: glassSurface),
+                         boostTint: .orange)
     }
 }
 
@@ -972,20 +991,24 @@ private struct NotchMixerGlyphToggle: View {
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.notchGlassSurface) private var glassSurface
 
     var body: some View {
+        let glass = NotchGlassControls.shown(on: glassSurface)
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.white.opacity(muted || isEnabled ? 0.95 : 0.45))
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: NotchMixerLine.iconSide, height: NotchMixerLine.iconSide)
-                .background(Circle().fill(muted ? Color.red.opacity(0.85)
-                                          : .white.opacity(contrast == .increased ? 0.24 : 0.14)))
+                .modifier(NotchGlassPlate(glass: glass, tint: muted ? .red.opacity(0.85) : nil) {
+                    $0.background(Circle().fill(muted ? Color.red.opacity(0.85)
+                                                : .white.opacity(contrast == .increased ? 0.24 : 0.14)))
+                })
                 .frame(width: NotchMixerLine.target, height: NotchMixerLine.target)
                 .contentShape(Circle())
         }
-        .buttonStyle(NotchButtonStyle(cornerRadius: NotchMixerLine.target / 2))
+        .buttonStyle(NotchButtonStyle(cornerRadius: NotchMixerLine.target / 2, lifts: !glass, highlights: !glass))
         .help(label)
         .accessibilityLabel(label)
     }

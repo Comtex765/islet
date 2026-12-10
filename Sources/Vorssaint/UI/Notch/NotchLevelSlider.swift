@@ -29,6 +29,8 @@ struct NotchLevelSlider: NSViewRepresentable {
     var scrollable = true
     /// A round knob at the end of the level, something to take hold of.
     var knob = false
+    /// The knob is Liquid Glass, as the personal island's controls are.
+    var glassKnob = false
     /// Drawn past the marker instead of the tint, for a level that boosts.
     var boostTint: Color?
     var onEditingChanged: ((Bool) -> Void)?
@@ -78,6 +80,7 @@ struct NotchLevelSlider: NSViewRepresentable {
         (slider.cell as? NotchLevelCell)?.fill = NSColor(tint)
         (slider.cell as? NotchLevelCell)?.boostFill = boostTint.map(NSColor.init)
         (slider.cell as? NotchLevelCell)?.showsKnob = knob
+        (slider as? NotchLevelControl)?.usesGlassKnob = knob && glassKnob
         (slider.cell as? NotchLevelCell)?.marker = marker
         (slider.cell as? NotchLevelCell)?.trackThickness = trackThickness
         let bounded = value.isFinite ? min(upper, max(lower, value)) : lower
@@ -150,6 +153,50 @@ struct NotchLevelSlider: NSViewRepresentable {
 
 private final class NotchLevelControl: NSSlider, SliderScrollTarget {
     var scrollable = true
+    /// The knob is a Liquid Glass capsule instead of a drawn dot.
+    var usesGlassKnob = false {
+        didSet {
+            guard usesGlassKnob != oldValue else { return }
+            if !usesGlassKnob { glassKnob?.removeFromSuperview(); glassKnob = nil }
+            needsDisplay = true
+        }
+    }
+    private var glassKnob: NSView?
+    private var glassKnobHeld = false
+
+    /// Puts the glass knob where the cell would have drawn the dot. It grows
+    /// into a lens while held, as the system's sliders do.
+    func placeGlassKnob(center: NSPoint, diameter: CGFloat, held: Bool, enabled: Bool) {
+#if compiler(>=6.2)
+        guard #available(macOS 26, *) else { return }
+        let view: NSGlassEffectView
+        if let existing = glassKnob as? NSGlassEffectView {
+            view = existing
+        } else {
+            view = NSGlassEffectView()
+            addSubview(view)
+            glassKnob = view
+        }
+        let height = diameter * (held ? 1.45 : 1.05)
+        let width = height * (held ? 1.5 : 1.6)
+        let frame = NSRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height)
+        view.tintColor = NSColor.white.withAlphaComponent(held ? 0.06 : 0.7)
+        view.alphaValue = enabled ? 1 : 0.45
+        if held != glassKnobHeld, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            glassKnobHeld = held
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.2
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                view.animator().frame = frame
+                view.animator().cornerRadius = height / 2
+            }
+        } else if view.frame != frame {
+            glassKnobHeld = held
+            view.frame = frame
+            view.cornerRadius = height / 2
+        }
+#endif
+    }
     var acceptsSliderScroll: Bool { scrollable && isEnabled }
     var trackingChanged: ((Bool) -> Void)?
     private var scroll = SliderScroll()
@@ -319,15 +366,27 @@ private final class NotchLevelCell: NSSliderCell {
             }
         }
         NSGraphicsContext.restoreGraphicsState()
-        if showsKnob { drawRoundKnob(on: track, fraction: fraction, flipped: flipped) }
+        if showsKnob {
+            if let control = controlView as? NotchLevelControl, control.usesGlassKnob {
+                let diameter = knobDiameter(in: control.bounds)
+                control.placeGlassKnob(center: knobCenter(on: track, fraction: fraction, flipped: flipped),
+                                       diameter: diameter, held: isTracking, enabled: isEnabled)
+            } else {
+                drawRoundKnob(on: track, fraction: fraction, flipped: flipped)
+            }
+        }
+    }
+
+    private func knobCenter(on track: NSRect, fraction: Double, flipped: Bool) -> NSPoint {
+        isFader
+            ? NSPoint(x: track.midX, y: flipped ? track.maxY - track.height * fraction : track.minY + track.height * fraction)
+            : NSPoint(x: track.minX + track.width * fraction, y: track.midY)
     }
 
     private func drawRoundKnob(on track: NSRect, fraction: Double, flipped: Bool) {
         let diameter = knobDiameter(in: controlView?.bounds ?? track, held: isTracking)
         guard diameter > 0 else { return }
-        let center = isFader
-            ? NSPoint(x: track.midX, y: flipped ? track.maxY - track.height * fraction : track.minY + track.height * fraction)
-            : NSPoint(x: track.minX + track.width * fraction, y: track.midY)
+        let center = knobCenter(on: track, fraction: fraction, flipped: flipped)
         let knob = NSRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
         NSGraphicsContext.saveGraphicsState()
         let shadow = NSShadow()
