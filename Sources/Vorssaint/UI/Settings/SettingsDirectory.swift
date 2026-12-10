@@ -262,9 +262,12 @@ enum SettingsDirectory {
         let hoverDelay = hover || (hideFullscreen && state.on(DefaultsKey.notchHoverInFullscreen))
         let batteryRest = state.hardware.battery && state.batteryRest
         let tintedBattery = batteryRest && state.on(DefaultsKey.notchLowBatteryTint)
+        let glassClarity = NotchHomeStrings.localized(language).glassClarity
+        let showsGlassClarity = NotchHomeSupport.isEnabled && state.on(DefaultsKey.notchLiquidGlassEnabled)
         let islandTerms: [SettingsSearchTerms] = [
             .init([notchEditor.layout, notch.size, notch.translucentBackground, notch.showOutline], notch: .layout),
             .init([notch.width, notch.maximumHeight], notch: .layout, when: state.customSize),
+            .init([glassClarity], notch: .layout, when: showsGlassClarity),
             .init([notch.cameraFit, notch.hideMenuBarGap, notch.width, notch.height],
                   notch: .layout, when: state.hardware.notchedDisplay),
             .init([notch.withoutNotch], notch: .layout, when: state.hardware.plainDisplay),

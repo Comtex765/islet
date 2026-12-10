@@ -537,6 +537,8 @@ final class NotchBackdropPresentation: ObservableObject {
     /// capsule's contour starts below it and ends above the surface's bottom.
     var openness: Double { Double(fade.openness(atHeight: contourBottom + floatingGap)) }
     fileprivate var contourBottom: CGFloat { contour.boundingRect.isNull ? 0 : contour.boundingRect.maxY }
+    /// The camera's strip as a share of the island's height.
+    var stripShare: Double { contourBottom > 0 ? Double(stripHeight / contourBottom) : 0 }
 
     /// How much of the resting black still lies beneath the glass. It lets go
     /// as the glass opens and is gone once the glass is fully open, so an
@@ -570,9 +572,10 @@ struct NotchWindowBackground: View {
     @ObservedObject var presentation: NotchBackdropPresentation
     @AppStorage(DefaultsKey.notchLiquidGlassEnabled) private var glass = false
     @AppStorage(DefaultsKey.notchTranslucentBackground) private var translucent = false
+    @AppStorage(DefaultsKey.notchGlassClarity) private var clarity = NotchSurfaceBackground.defaultClarity
 
     var body: some View {
-        NotchSurfaceBackground(presentation: presentation, glass: glass, translucent: translucent)
+        NotchSurfaceBackground(presentation: presentation, glass: glass, translucent: translucent, clarity: clarity)
     }
 }
 
@@ -581,6 +584,9 @@ struct NotchSurfaceBackground: View {
     @ObservedObject var presentation: NotchBackdropPresentation
     let glass: Bool
     var translucent = false
+    /// How much the personal island's glass shows through, 0...1.
+    var clarity = Self.defaultClarity
+    static let defaultClarity = 0.6
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -614,7 +620,8 @@ struct NotchSurfaceBackground: View {
                     .materialActiveAppearance(.active)
                     .overlay {
                         LinearGradient(stops: Self.shade(openness: presentation.openness, contrast: contrast,
-                                                         personal: NotchHomeSupport.isEnabled),
+                                                         personal: NotchHomeSupport.isEnabled, clarity: clarity,
+                                                         strip: presentation.stripShare),
                                        startPoint: .top, endPoint: .bottom)
                             .frame(height: presentation.contourBottom)
                             .frame(maxHeight: .infinity, alignment: .top)
@@ -637,10 +644,23 @@ struct NotchSurfaceBackground: View {
     /// The dimming over the glass, from the top of the island to its lip. Near
     /// a black strip the lip closes up, so the last frames of a collapse
     /// already match the resting island.
-    static func shade(openness: Double, contrast: ColorSchemeContrast, personal: Bool = false) -> [Gradient.Stop] {
-        // The personal glass keeps a little more of the dark over what lies
-        // behind its pages.
-        let clearing = contrast == .increased ? 0.10 : (personal ? 0.36 : 0.45)
+    static func shade(openness: Double, contrast: ColorSchemeContrast, personal: Bool = false,
+                      clarity: Double = defaultClarity, strip: Double = 0) -> [Gradient.Stop] {
+        if personal {
+            // The personal island stays black only as far down as the camera's
+            // row, where it meets the housing, then opens within a short
+            // stretch to an even tint over the frosted glass, as clear as
+            // Settings asks; Increase Contrast keeps it dark.
+            let tint = contrast == .increased ? 0.85 : 0.8 - 0.55 * min(max(clarity, 0), 1)
+            let edge = min(max(strip, 0), 0.6)
+            return (0...64).map { index in
+                let t = Double(index) / 64
+                let x = min(max((t - edge) / 0.18, 0), 1)
+                let opening = x * x * (3 - 2 * x)
+                return Gradient.Stop(color: .black.opacity(1 - openness * (1 - tint) * opening), location: t)
+            }
+        }
+        let clearing = contrast == .increased ? 0.10 : 0.45
         return (0...64).map { index in
             let t = Double(index) / 64
             return Gradient.Stop(

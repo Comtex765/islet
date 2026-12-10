@@ -93,6 +93,7 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchHapticFeedback) private var hapticFeedback = true
     @AppStorage(DefaultsKey.notchTranslucentBackground) private var translucentBackground = false
     @AppStorage(DefaultsKey.notchLiquidGlassEnabled) private var liquidGlass = false
+    @AppStorage(DefaultsKey.notchGlassClarity) private var glassClarity = NotchSurfaceBackground.defaultClarity
     @AppStorage(DefaultsKey.notchShelf) private var shelfWindow = true
     @AppStorage(DefaultsKey.notchDragReveal) private var dragReveal = true
     @AppStorage(DefaultsKey.notchCaptureControls) private var captureControls = true
@@ -250,6 +251,7 @@ struct NotchSettings: View {
                           caption: liquidGlassIsOn ? text.translucentBackgroundGlassHint : text.translucentBackgroundHint,
                           isOn: liquidGlassIsOn ? .constant(true) : $translucentBackground)
                     .disabled(liquidGlassIsOn)
+                if NotchHomeSupport.isEnabled, liquidGlassIsOn { glassClarityRow }
             }
             // Only a display without a camera can float the island.
             if NotchSupport.hasDisplayWithoutNotch {
@@ -1002,6 +1004,21 @@ struct NotchSettings: View {
     }
 
     /// An option with its icon, one line and a switch, like every other page.
+    /// How see-through the personal island's glass is.
+    private var glassClarityRow: some View {
+        let strings = NotchHomeStrings.localized(l10n.language)
+        return VStack(alignment: .leading, spacing: 6) {
+            SettingsRow(symbol: "circle.lefthalf.filled", title: strings.glassClarity,
+                        caption: strings.glassClarityCaption) { EmptyView() }
+            HStack(spacing: 10) {
+                Text(strings.glassDarker).font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                Slider(value: $glassClarity, in: 0...1) { Text(strings.glassClarity) }.labelsHidden()
+                Text(strings.glassClearer).font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            .padding(.leading, settingsRowTextInset)
+        }
+    }
+
     private func switchRow(_ symbol: String, _ title: String, caption: String? = nil, isOn: Binding<Bool>) -> some View {
         SettingsRow(symbol: symbol, title: title, caption: caption) {
             Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch)
