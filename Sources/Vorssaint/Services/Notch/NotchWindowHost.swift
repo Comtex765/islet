@@ -1601,17 +1601,18 @@ private final class NotchCanvas: NSView {
         } else if kind == .swap {
             // The old page fades out, the dip hides the moment the new one
             // is drawn and measured, and it settles into focus with the shape.
-            let keyTimes: [NSNumber] = [0, 0.2, 0.4, 1]
+            let duration: CFTimeInterval = NotchHomeSupport.isEnabled ? 0.58 : 0.46
+            let keyTimes: [NSNumber] = NotchHomeSupport.isEnabled ? [0, 0.2, 0.34, 1] : [0, 0.2, 0.4, 1]
             let animation = CAKeyframeAnimation(keyPath: "opacity")
             animation.values = [currentOpacity, 0, 0, 1]
             animation.keyTimes = keyTimes
-            animation.duration = 0.46
+            animation.duration = duration
             animation.calculationMode = .linear
             animation.timingFunctions = [CAMediaTimingFunction(name: .easeIn), CAMediaTimingFunction(name: .linear),
                                          CAMediaTimingFunction(name: .easeOut)]
             contentVisibility.opacity = 1
             contentVisibility.add(animation, forKey: "notch.opacity")
-            beginArrival(opening: false, keyTimes: [0, 0.4, 1], duration: 0.46, resuming: nil)
+            beginArrival(opening: false, keyTimes: [0, keyTimes[2], 1], duration: duration, resuming: nil)
         } else {
             // Mask only the content pixels. A black overlay would obscure the
             // glass; alphaValue would remove the hosting view's AX/hit frame.
@@ -1623,7 +1624,9 @@ private final class NotchCanvas: NSView {
             // opacity already on screen. A shape that snaps into place only
             // needs its first frames drawn.
             let keyTimes: [NSNumber] = kind == .dismiss ? [0, 0.65, 1] : shapeSnaps ? [0, 0.25, 1] : [0, 0.35, 1]
-            let duration: CFTimeInterval = kind == .dismiss ? 0.40 : shapeSnaps ? 0.2 : 0.45
+            // The personal build's shape moves a little slower; its content keeps pace.
+            let paced: CFTimeInterval = NotchHomeSupport.isEnabled ? 1.15 : 1
+            let duration: CFTimeInterval = kind == .dismiss ? 0.40 * paced : shapeSnaps ? 0.2 : 0.45 * paced
             animation.values = [start, start, 1]
             animation.keyTimes = keyTimes
             animation.duration = duration

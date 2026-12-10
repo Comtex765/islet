@@ -1555,9 +1555,10 @@ final class NotchService: ObservableObject {
         // An open page is followed again only from an exit report.
         if !expanded { removeHoverExitMonitors() }
         // The app panel draws and measures itself after a quick crossfade
-        // would have ended, so going in or out of it dips through instead.
+        // would have ended, so going in or out of it dips through instead;
+        // the personal build moves between every page that way.
         let pageTransition: NotchContentTransition = !expanded ? .reveal
-            : showingAppPanel != appPanel ? .swap : .replace
+            : showingAppPanel != appPanel || NotchHomeSupport.isEnabled ? .swap : .replace
         mutatePresentation(transitionContent: changesPresentation ? pageTransition : .none) {
             showingCommandBar = false
             showingAppPanel = appPanel
@@ -1653,7 +1654,7 @@ final class NotchService: ObservableObject {
     func selectTimerMode(_ mode: NotchTimerMode) {
         guard mode != NotchTimerSupport.savedMode() else { return }
         UserDefaults.standard.set(mode.rawValue, forKey: DefaultsKey.notchTimerMode)
-        refreshPresentation(transitionContent: .replace)
+        refreshPresentation(transitionContent: NotchHomeSupport.isEnabled ? .swap : .replace)
     }
 
     @discardableResult
@@ -2289,7 +2290,10 @@ final class NotchService: ObservableObject {
             return
         }
         let changesPresentation = selectedMetric != nil || showingAppPanel
-        mutatePresentation(transitionContent: changesPresentation ? .replace : .none) { selectedMetric = nil; showingAppPanel = false }
+        mutatePresentation(transitionContent: changesPresentation ? (NotchHomeSupport.isEnabled ? .swap : .replace) : .none) {
+            selectedMetric = nil
+            showingAppPanel = false
+        }
         syncVisibleConsumers()
         if changesPresentation { provideHapticFeedback() }
     }
@@ -5298,7 +5302,7 @@ extension NotchService {
         hoverState.open()
         hoverWork?.cancel()
         if !expanded { removeHoverExitMonitors() }
-        mutatePresentation(transitionContent: expanded ? .replace : .reveal) {
+        mutatePresentation(transitionContent: expanded ? (NotchHomeSupport.isEnabled ? .swap : .replace) : .reveal) {
             showingCommandBar = true
             showingAppPanel = false
             showingSections = false
