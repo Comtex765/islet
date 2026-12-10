@@ -1554,7 +1554,11 @@ final class NotchService: ObservableObject {
         // or a capture preview under the pointer can be told the pointer left.
         // An open page is followed again only from an exit report.
         if !expanded { removeHoverExitMonitors() }
-        mutatePresentation(transitionContent: changesPresentation ? (expanded ? .replace : .reveal) : .none) {
+        // The app panel draws and measures itself after a quick crossfade
+        // would have ended, so going in or out of it dips through instead.
+        let pageTransition: NotchContentTransition = !expanded ? .reveal
+            : showingAppPanel != appPanel ? .swap : .replace
+        mutatePresentation(transitionContent: changesPresentation ? pageTransition : .none) {
             showingCommandBar = false
             showingAppPanel = appPanel
             showingSections = sections

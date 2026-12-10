@@ -15,7 +15,9 @@ struct NotchFileDropActions {
 
 /// `depart` keeps the leaving content on screen while the shape closes
 /// around it, fading out before the next content takes its place.
-enum NotchContentTransition { case none, reveal, dismiss, depart, replace }
+/// `swap` dips the content out and brings the next page in out of focus,
+/// for a page heavy enough to finish drawing after a quick crossfade.
+enum NotchContentTransition { case none, reveal, dismiss, depart, replace, swap }
 
 /// The window reserves the transition's bounds once. Core Animation moves
 /// the silhouette independently of SwiftUI layout and the application run loop.
@@ -1596,6 +1598,20 @@ private final class NotchCanvas: NSView {
             transition.duration = 0.18
             transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             host.layer?.add(transition, forKey: kCATransition)
+        } else if kind == .swap {
+            // The old page fades out, the dip hides the moment the new one
+            // is drawn and measured, and it settles into focus with the shape.
+            let keyTimes: [NSNumber] = [0, 0.2, 0.4, 1]
+            let animation = CAKeyframeAnimation(keyPath: "opacity")
+            animation.values = [currentOpacity, 0, 0, 1]
+            animation.keyTimes = keyTimes
+            animation.duration = 0.46
+            animation.calculationMode = .linear
+            animation.timingFunctions = [CAMediaTimingFunction(name: .easeIn), CAMediaTimingFunction(name: .linear),
+                                         CAMediaTimingFunction(name: .easeOut)]
+            contentVisibility.opacity = 1
+            contentVisibility.add(animation, forKey: "notch.opacity")
+            beginArrival(opening: false, keyTimes: [0, 0.4, 1], duration: 0.46, resuming: nil)
         } else {
             // Mask only the content pixels. A black overlay would obscure the
             // glass; alphaValue would remove the hosting view's AX/hit frame.
