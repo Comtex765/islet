@@ -2813,9 +2813,17 @@ enum Defaults {
         return result
     }
 
+    /// The loudest an app's volume goes: a 200% boost, or 100% in the
+    /// personal build, where a volume saved above that comes back at 100%.
+#if VORSSAINT_PERSONAL
+    static let maxAppVolume: Double = 1
+#else
+    static let maxAppVolume: Double = 2
+#endif
+
     static func sanitizedAppVolume(_ volume: Double) -> Double {
         guard volume.isFinite else { return 1 }
-        return min(max(volume, 0), 2)
+        return min(max(volume, 0), maxAppVolume)
     }
 
     /// The volume the speakers are set to when headphones disconnect. At zero

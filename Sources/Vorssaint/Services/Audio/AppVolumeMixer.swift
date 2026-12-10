@@ -79,8 +79,9 @@ final class AppVolumeMixer: ObservableObject {
     }
 
     /// Volumes run 0...2: 1.0 is 100% (unity gain), up to 2.0 is a
-    /// 200% boost for sources that play too quietly.
-    static let maxVolume: Double = 2.0
+    /// 200% boost for sources that play too quietly. The personal build
+    /// stops at 100%: its apps are only lowered or muted.
+    static let maxVolume: Double = Defaults.maxAppVolume
 
     @Published private(set) var apps: [MixerApp] = []
     @Published private(set) var outputDevices: [MixerOutputDevice] = []
