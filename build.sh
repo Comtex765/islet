@@ -44,12 +44,15 @@ for arg in "$@"; do
     esac
 done
 
+BRAND_DIR="Resources/Brand"
 if (( PERSONAL )); then
-    # The personal build: its own name and bundle id, so it never shares
-    # preferences, permissions or updates with the official app.
-    APP_NAME="Vorssaint Personal"
-    EXECUTABLE="VorssaintPersonal"
-    APP_BUNDLE_ID="com.vorssaint.utils.personal"
+    # Islet, this fork's own build: an unofficial build takes its own name,
+    # icon and bundle id (TRADEMARKS.md), so it never shares preferences,
+    # permissions or updates with the official app.
+    APP_NAME="Islet"
+    EXECUTABLE="Islet"
+    APP_BUNDLE_ID="io.github.comtex765.islet"
+    BRAND_DIR="Resources/Brand/Islet"
     BUILD_VARIANT_FLAGS=(-D VORSSAINT_PERSONAL)
     APP_OPTIMIZATION_FLAGS=(-O)
     BUILD_CONFIGURATION="release"
@@ -699,12 +702,16 @@ swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" -emit-library \
 echo "▸ Generating app icon…"
 # Use the same pinned SDK as the app build: the default MacOSX.sdk may be 27,
 # whose Command Line Tools copy is missing Foundation headers MakeIcon needs.
-swift -sdk "$SDK" Tools/MakeIcon.swift build/AppIcon.iconset
+BRAND_DIR="$BRAND_DIR" swift -sdk "$SDK" Tools/MakeIcon.swift build/AppIcon.iconset
 xattr -c -r build/AppIcon.iconset build/AppIcon.icns build/MenuBarIcon.png build/MenuBarIcon@2x.png build/BrandMark.png 2>/dev/null || true
 ACTOOL_BIN="$(xcrun --find actool 2>/dev/null || true)"
 ICON_TMP="$(mktemp -d)"
 ADAPTIVE_SKIP=""
-if [[ -z "$ACTOOL_BIN" ]]; then
+# The adaptive icon is Vorssaint's own; Islet keeps to its flat one.
+rm -f build/Assets.car
+if (( PERSONAL )); then
+    ADAPTIVE_SKIP="Islet has no adaptive icon"
+elif [[ -z "$ACTOOL_BIN" ]]; then
     ADAPTIVE_SKIP="actool not found (adaptive icons need Xcode 26+)"
 else
     echo "▸ Compiling adaptive icon catalog…"
@@ -767,6 +774,15 @@ if (( DEV || PERSONAL )); then
     [[ -n "$(git status --porcelain 2>/dev/null)" ]] && SHA="$SHA-dirty"
     /usr/libexec/PlistBuddy -c "Add :VorssaintBuildCommit string '$SHA · $(date '+%Y-%m-%d %H:%M')'" "$STAGE/Contents/Info.plist"
     echo "  stamped dev build: $SHA"
+fi
+if (( PERSONAL )); then
+    # What macOS shows of the app, as its permission prompts, names Islet.
+    # Only the texts change: keys, lowercase identifiers and the copyright,
+    # which the GPL keeps, stay as they are.
+    /usr/bin/perl -CSD -pi -e 's/Vorssaint/Islet/g if /<string>/ && !/\x{00A9}/' "$STAGE/Contents/Info.plist"
+    for strings in "$STAGE"/Contents/Resources/*.lproj/InfoPlist.strings(N); do
+        /usr/bin/perl -pi -e 's/Vorssaint/Islet/g if /=/' "$strings"
+    done
 fi
 FAN_HELPER_VERSION="$(
     export LC_ALL=C

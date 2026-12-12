@@ -5,10 +5,20 @@ import Foundation
 
 /// Static identity of the app, shared by UI, notifications and tooling.
 enum AppInfo {
-    static let name = "Vorssaint"
+    /// Islet, this fork's own build, with its own name, icon and bundle id
+    /// as TRADEMARKS.md asks of unofficial builds; its Developer build too.
+    static let isletBundleIdentifier = "io.github.comtex765.islet"
+    static let isletRepositoryURL = URL(string: "https://github.com/Comtex765/islet")!
+    static var isIsletBuild: Bool {
+        (Bundle.main.bundleIdentifier ?? "").hasPrefix(isletBundleIdentifier)
+    }
+
+    static var name: String { isIsletBuild ? "Islet" : "Vorssaint" }
     static let copyright = "© 2026 Vorssaint"
-    static let websiteURL = URL(string: "https://vorssaint.com")!
-    static let repositoryURL = URL(string: "https://github.com/vorssaint/vorssaint-utils")!
+    static var websiteURL: URL { isIsletBuild ? isletRepositoryURL : URL(string: "https://vorssaint.com")! }
+    static var repositoryURL: URL {
+        isIsletBuild ? isletRepositoryURL : URL(string: "https://github.com/vorssaint/vorssaint-utils")!
+    }
     static let coffeeURL = URL(string: "https://buymeacoffee.com/vorssaint")!
     static let discordURL = URL(string: "https://discord.gg/M6BwWH4BJp")!
     static let socialURL = URL(string: "https://x.com/vorssaint")!
@@ -28,7 +38,7 @@ enum AppInfo {
     /// The personal build never takes the official app's updates, which
     /// would replace it with the upstream app.
     static var isPersonalBuild: Bool {
-        (Bundle.main.bundleIdentifier ?? "").hasSuffix(".personal")
+        (Bundle.main.bundleIdentifier ?? "").hasSuffix(".personal") || (isIsletBuild && !isDeveloperBuild)
     }
 
     /// True when the current version is a pre-release (e.g. 3.3.4-beta.1 or 3.3.4-rc.1).
