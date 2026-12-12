@@ -13,7 +13,8 @@
 > (GPL-3.0-or-later). No está afiliado a Vorssaint ni a su autor, y ellos no lo respaldan.
 > El nombre, el logo y la marca Vorssaint pertenecen a su dueño (ver [TRADEMARKS.md](TRADEMARKS.md)),
 > por eso esta versión se compila con otro nombre, otro icono y otro identificador.
-> El código fuente sigue diciendo «Vorssaint» en muchos sitios porque viene de ahí.
+> El código fuente sigue diciendo «Vorssaint» porque viene de ahí y así se pueden seguir trayendo
+> sus cambios; al compilar Islet, `Tools/islet-sources.py` cambia el nombre en los textos que ves en la app.
 >
 > *Unofficial personal fork of Vorssaint, not affiliated with or endorsed by the Vorssaint project.*
 

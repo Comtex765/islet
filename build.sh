@@ -662,6 +662,13 @@ if (( ! DEV )); then
     # changed since, and a fresh checkout has none.
     find build -mindepth 1 -maxdepth 1 ! -name objects -exec rm -rf {} + 2>/dev/null || true
 fi
+if (( PERSONAL )); then
+    # Islet shows its own name where the app shows Vorssaint's: a copy of each
+    # file whose texts change, kept with the objects so the build stays
+    # incremental. The sources themselves stay as upstream wrote them.
+    APP_SOURCES=("${(@f)$(python3 Tools/islet-sources.py build/objects/islet-sources "${APP_SOURCES[@]}")}")
+    (( ${#APP_SOURCES} > 0 )) || { echo "Tools/islet-sources.py gave no sources" >&2; exit 1; }
+fi
 APP_OBJECT_DIR="build/objects/$EXECUTABLE"
 mkdir -p build "$APP_OBJECT_DIR"
 APP_OUTPUT_FILE_MAP="$APP_OBJECT_DIR/output-file-map.json"
@@ -962,7 +969,9 @@ fi
 
 if (( !DEV || !INSTALL )); then
     STAGE_DIRECTORY="build/stage"
-    (( DEV )) && STAGE_DIRECTORY="build/stage.noindex"
+    # Spotlight and Launchpad would list a staged Developer or Islet app
+    # beside the installed one; a .noindex folder keeps them out.
+    (( DEV || PERSONAL )) && STAGE_DIRECTORY="build/stage.noindex"
     mkdir -p "$STAGE_DIRECTORY"
     BUILD_STAGE="$STAGE_DIRECTORY/$APP_NAME.app"
     rm -rf "$BUILD_STAGE"
