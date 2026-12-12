@@ -977,9 +977,9 @@ final class NotchService: ObservableObject {
                                                                       within: geometry.contentWidth)
             if NotchHomeSupport.isEnabled, selected == .music {
                 // The row holds the queue and lyrics, Explore and Keep open,
-                // 28 points each and 6 apart, in a glass capsule 2 points round them.
-                let buttons = CGFloat(2 + playerToggleCount)
-                result.compactRowWing = buttons * 28 + (buttons - 1) * 6 + 4 + NotchBand.cameraClearance
+                // in one glass capsule; without glass, as wide or wider.
+                let buttons = 2 + playerToggleCount
+                result.compactRowWing = CGFloat(buttons) * 34 - 6 + NotchBand.cameraClearance
             }
             if NotchHomeSupport.isEnabled, selected == .notifications {
                 result.notificationCount = notificationListCount

@@ -73,7 +73,7 @@ struct NotchCaptureControlsView: View {
     }
 
     private var actions: some View {
-        HStack(spacing: NotchCaptureControlsLayout.buttonSpacing) {
+        NotchControlRow(spacing: NotchCaptureControlsLayout.buttonSpacing) {
             if options.offersRepeatLastRegion {
                 // A narrow side of the camera keeps only the key.
                 ViewThatFits(in: .horizontal) {

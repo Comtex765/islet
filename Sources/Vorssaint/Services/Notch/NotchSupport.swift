@@ -3397,3 +3397,36 @@ enum NotchHomeSupport {
         NotchModule(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.notchHomeModule) ?? "") ?? .controls
     }
 }
+
+/// Personal build, with the island in Liquid Glass: icon buttons side by
+/// side in a row share one glass capsule, as a toolbar groups its controls,
+/// and a button on its own keeps a round plate. These are a row's stretches.
+enum NotchGlassRuns {
+    /// Between the buttons of a capsule, and round them inside its edge: a
+    /// capsule is never wider than the same buttons 6 points apart.
+    static let spacing: CGFloat = 2
+    static let inset: CGFloat = 2
+
+    struct Run: Equatable {
+        let range: Range<Int>
+        /// Icon buttons, which take the glass.
+        let buttons: Bool
+        var capsule: Bool { buttons && range.count > 1 }
+    }
+
+    /// The row's items, in order, cut where icon buttons start and stop.
+    static func runs(_ buttons: [Bool]) -> [Run] {
+        var result: [Run] = []
+        var start = 0
+        for index in buttons.indices where index == buttons.count - 1 || buttons[index + 1] != buttons[index] {
+            result.append(Run(range: start..<index + 1, buttons: buttons[index]))
+            start = index + 1
+        }
+        return result
+    }
+
+    /// How wide a capsule of so many buttons, 28 points each, comes out.
+    static func capsuleWidth(buttons: Int) -> CGFloat {
+        CGFloat(buttons) * 28 + CGFloat(max(buttons - 1, 0)) * spacing + 2 * inset
+    }
+}

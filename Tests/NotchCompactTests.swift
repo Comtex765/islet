@@ -114,6 +114,16 @@ enum NotchCompactTests {
             Button(title, action: action)
         }
     }
+    struct NotchButtonCluster<Content: View>: View {
+        var spacing: CGFloat = 6
+        @ViewBuilder let content: Content
+        var body: some View { HStack(spacing: spacing) { content } }
+    }
+    struct NotchControlRow<Content: View>: View {
+        var spacing: CGFloat = 6
+        @ViewBuilder let content: Content
+        var body: some View { HStack(spacing: spacing) { content } }
+    }
     struct NotchPillButton: View {
         let title: String
         var prominent = false

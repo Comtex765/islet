@@ -668,7 +668,7 @@ enum NotchTests {
         let island = source("Sources/Vorssaint/UI/Notch/NotchView.swift")
         let row = (island.components(separatedBy: "private func bandRow(").dropFirst().first ?? "")
             .components(separatedBy: "private func updateControl(").first ?? ""
-        let fallbacks = row.components(separatedBy: "HStack(spacing: 6) {").count - 1
+        let fallbacks = row.components(separatedBy: "NotchControlRow {").count - 1
         let ends = row.components(separatedBy: "items.trailing; trailingSections(band)").count - 1
         suite.expect(fallbacks == 4 && ends == fallbacks
                      && row.contains("if band.trailingSectionsButton { NotchSectionsButton(action: service.toggleSections) }"),

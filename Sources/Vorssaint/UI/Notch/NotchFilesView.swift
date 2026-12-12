@@ -203,7 +203,7 @@ struct NotchFilesView: View {
     }
 
     private var shelfActions: some View {
-        HStack(spacing: 6) {
+        NotchButtonCluster(spacing: 6) {
             if AppFeature.mediaTools.isAvailable {
                 NotchIconButton(symbol: "wand.and.stars", title: l10n.s.mediaName) {
                     actionInputs = shelf.fileURLsForActions()
@@ -234,7 +234,7 @@ struct NotchFilesView: View {
     /// The count alone where the whole status would be cut beside the camera.
     private var archiveProgress: some View {
         let count = "\(archives.completed)/\(archives.total)"
-        return HStack(spacing: 6) {
+        return NotchControlRow(spacing: 6) {
             ProgressView().controlSize(.small)
             ViewThatFits(in: .horizontal) {
                 Text("\(text.archive) · \(count)")

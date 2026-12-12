@@ -114,7 +114,7 @@ struct NotchClipboardView: View {
                 NotchIconButton(symbol: "magnifyingglass", title: text.search, action: service.requestClipboardSearch)
             }
         }, trailing: {
-            HStack(spacing: 6) { NotchClipboardHeaderActions(service: service) }
+            NotchButtonCluster { NotchClipboardHeaderActions(service: service) }
         })
         .onChange(of: query) { _, query in queryChanged(query) }
         // Resting on an entry with the arrow keys opens it, as resting the pointer does.
@@ -394,7 +394,7 @@ struct NotchClipboardView: View {
             .buttonStyle(NotchButtonStyle(lifts: false))
             .help(permissions.accessibility ? text.clickRowShortcut : text.copy)
             if active {
-                HStack(spacing: 2) {
+                NotchControlRow(spacing: 2) {
                     if entry.kind == .image {
                         NotchIconButton(symbol: ClipboardPreviewSupport.symbol,
                                         title: ClipboardPreviewSupport.title(l10n.language)) { history.openImageInPreview(entry) }
@@ -458,17 +458,19 @@ struct NotchClipboardView: View {
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
                 }
-                if entry.kind == .image {
-                    NotchIconButton(symbol: ClipboardPreviewSupport.symbol,
-                                    title: ClipboardPreviewSupport.title(l10n.language)) { history.openImageInPreview(entry) }
+                NotchControlRow(spacing: 5) {
+                    if entry.kind == .image {
+                        NotchIconButton(symbol: ClipboardPreviewSupport.symbol,
+                                        title: ClipboardPreviewSupport.title(l10n.language)) { history.openImageInPreview(entry) }
+                    }
+                    NotchIconButton(symbol: copiedID == entry.id ? "checkmark" : "doc.on.doc",
+                                    title: copiedID == entry.id ? text.copied : text.copy) { copy(entry) }
+                    NotchIconButton(symbol: entry.isPinned ? "pin.fill" : "pin",
+                                    title: entry.isPinned ? text.unpin : text.pin) {
+                        history.togglePin(entry)
+                    }
+                    NotchIconButton(symbol: "trash", title: text.delete) { remove(entry) }
                 }
-                NotchIconButton(symbol: copiedID == entry.id ? "checkmark" : "doc.on.doc",
-                                title: copiedID == entry.id ? text.copied : text.copy) { copy(entry) }
-                NotchIconButton(symbol: entry.isPinned ? "pin.fill" : "pin",
-                                title: entry.isPinned ? text.unpin : text.pin) {
-                    history.togglePin(entry)
-                }
-                NotchIconButton(symbol: "trash", title: text.delete) { remove(entry) }
             }
             .frame(height: 28)
         }

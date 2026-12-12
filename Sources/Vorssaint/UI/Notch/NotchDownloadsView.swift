@@ -171,7 +171,7 @@ struct NotchDownloadsView: View {
 
     private func downloadCard(_ item: NotchDownloadItem) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+            NotchControlRow(spacing: 8) {
                 let fileLabel = HStack(spacing: 8) {
                     Image(systemName: item.completed ? "checkmark.circle.fill" : "arrow.down.circle")
                         .foregroundStyle(item.completed ? .green : .white)

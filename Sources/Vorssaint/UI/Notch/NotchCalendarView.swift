@@ -155,8 +155,8 @@ struct NotchCalendarView: View {
     /// around the way back to today, as Calendar's own toolbar does.
     private var navigation: some View {
         let byWeek = !showsMonth && !showingMonth
-        return HStack(spacing: 6) {
-            HStack(spacing: 0) {
+        return NotchButtonCluster(spacing: 6) {
+            NotchButtonCluster(spacing: 0) {
                 NotchIconButton(symbol: "chevron.left", title: byWeek ? text.previousWeek : text.previousMonth) {
                     byWeek ? moveWeek(-1) : moveMonth(-1)
                 }

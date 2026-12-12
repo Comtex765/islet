@@ -152,12 +152,12 @@ struct NotchIconButton: View {
     @Environment(\.notchGlassGrouped) private var grouped
 
     var body: some View {
-        // Inside a glass group the group is the glass; the button only lights.
+        // In a glass row the row draws the glass; the button only lights.
         let glass = NotchGlassControls.shown(on: glassSurface) && !grouped
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(selected || glass ? .white.opacity(selected ? 1 : 0.85)
+                .foregroundStyle(selected || glass || grouped ? .white.opacity(selected ? 1 : 0.85)
                                  : .white.opacity(contrast == .increased ? 0.85 : 0.6))
                 .contentTransition(.symbolEffect(.replace))
                 .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: symbol)
@@ -177,27 +177,92 @@ struct NotchIconButton: View {
         .help(title)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .modifier(NotchGlassButtonMark())
     }
 }
 
-/// Related buttons share one glass capsule, as a toolbar groups its
-/// controls; inside it each button only lights under the pointer.
-struct NotchGlassGroup: ViewModifier {
-    let active: Bool
+/// A row of the island's controls. While the personal island shows Liquid
+/// Glass, icon buttons side by side share one glass capsule, as a toolbar
+/// groups its controls, and a button on its own keeps a round plate; anything
+/// else in the row stays as it is. A button inside another view of the row
+/// takes no glass of its own, so a cluster there is a `NotchButtonCluster`,
+/// which joins the row, or a row itself.
+struct NotchControlRow<Content: View>: View {
+    var spacing: CGFloat = 6
+    @ViewBuilder let content: Content
+    @Environment(\.notchGlassSurface) private var glassSurface
 
-    func body(content: Content) -> some View {
+    var body: some View {
 #if compiler(>=6.2)
-        if #available(macOS 26, *), active {
+        if #available(macOS 26, *), NotchGlassControls.shown(on: glassSurface) {
+            Group(subviews: content) { subviews in
+                let runs = NotchGlassRuns.runs(subviews.map(\.containerValues.notchGlassButton))
+                HStack(spacing: spacing) {
+                    ForEach(runs.indices, id: \.self) { index in
+                        let run = runs[index]
+                        if run.capsule {
+                            HStack(spacing: NotchGlassRuns.spacing) {
+                                ForEach(subviews[run.range]) { $0 }
+                            }
+                            .padding(NotchGlassRuns.inset)
+                            .glassEffect(.regular, in: Capsule())
+                        } else if run.buttons {
+                            ForEach(subviews[run.range]) { $0.glassEffect(.regular.interactive(), in: Circle()) }
+                        } else {
+                            ForEach(subviews[run.range]) { $0 }
+                        }
+                    }
+                }
+            }
+            .environment(\.notchGlassGrouped, true)
+        } else {
+            HStack(spacing: spacing) { content }
+        }
+#else
+        HStack(spacing: spacing) { content }
+#endif
+    }
+}
+
+/// Buttons a page hands to a row of the island, as the top row's: inside a
+/// glass row they join its buttons, so the capsule takes them all; elsewhere
+/// they keep their own spacing.
+struct NotchButtonCluster<Content: View>: View {
+    var spacing: CGFloat = 6
+    @ViewBuilder let content: Content
+    @Environment(\.notchGlassGrouped) private var inGlassRow
+
+    var body: some View {
+        if inGlassRow {
             content
-                .environment(\.notchGlassGrouped, true)
-                .padding(2)
-                .glassEffect(.regular, in: Capsule())
+        } else {
+            HStack(spacing: spacing) { content }
+        }
+    }
+}
+
+/// Marks an icon button for a glass row, which groups it with its neighbours.
+private struct NotchGlassButtonMark: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.containerValue(\.notchGlassButton, true)
         } else {
             content
         }
-#else
-        content
-#endif
+    }
+}
+
+@available(macOS 15, *)
+private struct NotchGlassButtonKey: ContainerValueKey {
+    static let defaultValue = false
+}
+
+@available(macOS 15, *)
+extension ContainerValues {
+    /// An icon button, which a glass row groups with its neighbours.
+    var notchGlassButton: Bool {
+        get { self[NotchGlassButtonKey.self] }
+        set { self[NotchGlassButtonKey.self] = newValue }
     }
 }
 
@@ -206,7 +271,7 @@ private struct NotchGlassGroupedKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// A control drawn inside a glass group, which is its glass.
+    /// A control in a glass row, which draws its glass.
     var notchGlassGrouped: Bool {
         get { self[NotchGlassGroupedKey.self] }
         set { self[NotchGlassGroupedKey.self] = newValue }
@@ -543,13 +608,13 @@ struct NotchBandRow<Leading: View, Trailing: View>: View {
     var body: some View {
         HStack(spacing: 0) {
             side(covered == .leading) {
-                HStack(spacing: 6) { leading() }
+                NotchControlRow { leading() }
             }
             .frame(width: band.besideCamera ? band.side : nil, alignment: .leading)
             .frame(maxWidth: band.besideCamera ? nil : .infinity, alignment: .leading)
             Spacer(minLength: band.besideCamera ? 0 : 12)
             side(covered == .trailing) {
-                HStack(spacing: 6) { trailing() }
+                NotchControlRow { trailing() }
             }
             .frame(width: band.besideCamera ? band.side : nil, alignment: .trailing)
             // Across the top the trailing controls take what they need first,

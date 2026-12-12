@@ -167,7 +167,7 @@ struct NotchScratchpadView: View {
             .help(text.padActions)
             .accessibilityValue(pad.selectedPadName)
         } else {
-            HStack(spacing: 6) {
+            NotchButtonCluster(spacing: 6) {
                 tabStrip
                 NotchIconButton(symbol: "plus", title: newPadTitle) {
                     pad.createPad(defaultName: text.pageTitle)
@@ -178,7 +178,7 @@ struct NotchScratchpadView: View {
     }
 
     private var noteActions: some View {
-        HStack(spacing: 6) {
+        NotchButtonCluster(spacing: 6) {
             NotchIconButton(symbol: "textformat",
                             title: text.formatMarks,
                             selected: pad.marksExpanded) {

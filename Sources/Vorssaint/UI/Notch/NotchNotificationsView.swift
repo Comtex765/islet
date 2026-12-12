@@ -145,19 +145,21 @@ private struct NotchNotificationRow: View {
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Text(item.received, format: .dateTime.hour().minute()).monospacedDigit()
-                if service.openingID == item.id {
-                    ProgressView().controlSize(.mini)
-                } else if service.canOpen(item) {
-                    NotchIconButton(symbol: "arrow.up.forward.app", title: text.open) {
-                        feedback = nil
-                        service.open(item.id) { result in
-                            if result == .unavailable || result == .uncertain { feedback = text.unavailable }
+                NotchControlRow(spacing: 6) {
+                    if service.openingID == item.id {
+                        ProgressView().controlSize(.mini)
+                    } else if service.canOpen(item) {
+                        NotchIconButton(symbol: "arrow.up.forward.app", title: text.open) {
+                            feedback = nil
+                            service.open(item.id) { result in
+                                if result == .unavailable || result == .uncertain { feedback = text.unavailable }
+                            }
                         }
+                        .disabled(service.openingID != nil)
                     }
-                    .disabled(service.openingID != nil)
+                    NotchIconButton(symbol: "xmark", title: text.dismiss) { service.dismiss(item.id) }
+                        .disabled(service.openingID == item.id)
                 }
-                NotchIconButton(symbol: "xmark", title: text.dismiss) { service.dismiss(item.id) }
-                    .disabled(service.openingID == item.id)
             }
             .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
             .frame(height: 22)
