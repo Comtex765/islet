@@ -56,9 +56,24 @@ enum KeyRemapSupport {
     /// are its own and are replaced; every other entry belongs to someone else.
     static let ownedSources: Set<UInt64> = [leftControl, leftCommand, f13]
 
-    static func mappings(for options: Options) -> [Mapping] {
+    /// The entries this feature writes. `system` is the table the system's own
+    /// Modifier Keys setting gave the keyboard: when it already swaps left
+    /// Command and Control, a second swap here would undo it, so the entries
+    /// are worked out from where that table leaves each key. Left Command and
+    /// Control then do what the switch says, whatever Modifier Keys does.
+    static func mappings(for options: Options, system: [Mapping] = []) -> [Mapping] {
         var result: [Mapping] = []
-        if options.swapCommandControl {
+        let systemTable = Dictionary(system.map { ($0.source, $0.destination) }) { _, last in last }
+        let command = systemTable[leftCommand] ?? leftCommand
+        let control = systemTable[leftControl] ?? leftControl
+        if Set([command, control]) == [leftCommand, leftControl] {
+            let swap = options.swapCommandControl
+            for (arrives, wanted) in [(command, swap ? leftControl : leftCommand),
+                                      (control, swap ? leftCommand : leftControl)] where arrives != wanted {
+                result.append(Mapping(source: arrives, destination: wanted))
+            }
+        } else if options.swapCommandControl {
+            // Modifier Keys sends one of them to another key; the swap goes on top.
             result.append(Mapping(source: leftCommand, destination: leftControl))
             result.append(Mapping(source: leftControl, destination: leftCommand))
         }
@@ -67,8 +82,13 @@ enum KeyRemapSupport {
     }
 
     /// A keyboard's table with this feature's entries brought up to date.
-    static func merged(existing: [Mapping], options: Options) -> [Mapping] {
-        existing.filter { !ownedSources.contains($0.source) } + mappings(for: options)
+    static func merged(existing: [Mapping], options: Options, system: [Mapping] = []) -> [Mapping] {
+        cleared(existing) + mappings(for: options, system: system)
+    }
+
+    /// A keyboard's table without this feature's entries: what quitting leaves.
+    static func cleared(_ existing: [Mapping]) -> [Mapping] {
+        existing.filter { !ownedSources.contains($0.source) }
     }
 
     /// Reads a table as the system reports it.

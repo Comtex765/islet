@@ -28,6 +28,37 @@ enum KeyRemapTests {
         suite.expect(Support.merged(existing: fresh, options: globeOnly) == [Mapping(source: Support.f13, destination: Support.globe)],
                      "turning the swap off takes both halves of it out")
 
+        // The Mac's own Modifier Keys setting swapping both pairs, as this Mac's has it.
+        let systemSwap = [Mapping(source: Support.leftControl, destination: Support.leftCommand),
+                          Mapping(source: Support.leftCommand, destination: Support.leftControl),
+                          Mapping(source: 0x7_0000_00E4, destination: 0x7_0000_00E7),
+                          Mapping(source: 0x7_0000_00E7, destination: 0x7_0000_00E4)]
+        let swapOff = Support.Options(swapCommandControl: false, f13Globe: false, optionFineSteps: false)
+        let swapOn = Support.Options(swapCommandControl: true, f13Globe: false, optionFineSteps: false)
+        func pressed(_ key: UInt64, system: [Mapping], options: Support.Options) -> UInt64 {
+            let first = system.first { $0.source == key }?.destination ?? key
+            return Support.mappings(for: options, system: system).first { $0.source == first }?.destination ?? first
+        }
+        suite.expect(pressed(Support.leftControl, system: systemSwap, options: swapOff) == Support.leftControl
+                     && pressed(Support.leftCommand, system: systemSwap, options: swapOff) == Support.leftCommand,
+                     "with the switch off, Control is Control even when Modifier Keys swaps it")
+        suite.expect(pressed(Support.leftControl, system: systemSwap, options: swapOn) == Support.leftCommand
+                     && pressed(Support.leftCommand, system: systemSwap, options: swapOn) == Support.leftControl
+                     && Support.mappings(for: swapOn, system: systemSwap).isEmpty,
+                     "with the switch on, Modifier Keys' swap is the one wanted and nothing is added on top")
+        for system in [[], [Mapping(source: Support.leftCommand, destination: Support.leftCommand)]] {
+            suite.expect(pressed(Support.leftControl, system: system, options: swapOn) == Support.leftCommand
+                         && pressed(Support.leftControl, system: system, options: swapOff) == Support.leftControl
+                         && Support.mappings(for: swapOff, system: system).isEmpty,
+                         "without a swap in Modifier Keys the switch alone decides")
+        }
+        let controlToCaps = [Mapping(source: Support.leftControl, destination: 0x7_0000_0039)]
+        suite.expect(Support.mappings(for: swapOn, system: controlToCaps) == Support.mappings(for: swapOn)
+                     && Support.mappings(for: swapOff, system: controlToCaps).isEmpty,
+                     "when Modifier Keys sends a key elsewhere the swap goes on top, as before")
+        suite.expect(Support.cleared(Support.merged(existing: [foreign], options: swapOff, system: systemSwap)) == [foreign],
+                     "quitting takes out the entries that undo Modifier Keys' swap too")
+
         let reported: [[String: Any]] = [["HIDKeyboardModifierMappingSrc": NSNumber(value: 30064771299 as UInt64),
                                           "HIDKeyboardModifierMappingDst": NSNumber(value: 30064771296 as UInt64)]]
         suite.expect(Support.mappings(from: reported) == [Mapping(source: Support.leftCommand, destination: Support.leftControl)]

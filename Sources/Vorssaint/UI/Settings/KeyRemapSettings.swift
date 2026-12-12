@@ -40,6 +40,10 @@ struct KeyRemapSettingsSection: View {
         .onChange(of: swap) { _, _ in KeyRemapService.shared.syncWithPreferences() }
         .onChange(of: globe) { _, _ in KeyRemapService.shared.syncWithPreferences() }
         .onChange(of: fineSteps) { _, _ in KeyRemapService.shared.syncWithPreferences() }
-        .onAppear { karabinerRunning = KeyRemapService.karabinerIsRunning }
+        .onAppear {
+            karabinerRunning = KeyRemapService.karabinerIsRunning
+            // Modifier Keys may have changed since; the tables are read again.
+            KeyRemapService.shared.syncWithPreferences()
+        }
     }
 }

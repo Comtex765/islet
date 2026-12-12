@@ -7,17 +7,21 @@ import IOKit.hid
 import IOKit.hidsystem
 
 /// Personal build: applies `KeyRemapSupport`. The key swaps are written to
-/// each keyboard's own mapping table, as Modifier Keys and hidutil do, again
-/// whenever a keyboard appears or the Mac wakes, and taken back out on quit.
+/// each keyboard's own mapping table, as hidutil does, again whenever a
+/// keyboard appears, the Mac wakes or System Settings (where Modifier Keys
+/// changes the system's own table) is left, and taken back out on quit.
 /// The quarter steps come from one event tap at the HID level, ahead of the
 /// island's and the brightness feature's own, so both see Option and Shift.
 final class KeyRemapService {
     static let shared = KeyRemapService()
 
     private var options = KeyRemapSupport.Options.none
+    /// From the first sync until quit, every keyboard's table says what the
+    /// switches say, even with them off when Modifier Keys swaps the keys.
+    private var active = false
     private var notifyPort: IONotificationPortRef?
     private var iterators: [io_iterator_t] = []
-    private var wakeObserver: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
     private var pendingApply: [DispatchWorkItem] = []
     /// Looks for Karabiner to quit, only while it runs and keys are to be mapped.
     private var karabinerWatch: Timer?
@@ -28,16 +32,17 @@ final class KeyRemapService {
 
     func syncWithPreferences() {
         guard KeyRemapSupport.isAvailable else { return }
+        active = true
         options = KeyRemapSupport.Options.read(.standard)
         applyMappings()
-        if options.mapsKeys { watchKeyboards() } else { stopWatching() }
+        watchKeyboards()
         if options.optionFineSteps { startTap() } else { stopTap() }
     }
 
     /// Quitting takes the swaps back out, so the keyboard is plain again.
     func stop() {
         guard KeyRemapSupport.isAvailable else { return }
-        options = .none
+        active = false
         applyMappings()
         stopWatching()
         stopTap()
@@ -66,7 +71,7 @@ final class KeyRemapService {
     /// swap under it would undo the first, so nothing is written until it
     /// quits. A few seconds after that the keys are mapped here.
     private func applyMappings() {
-        let karabiner = options.mapsKeys && Self.karabinerIsRunning
+        let karabiner = active && Self.karabinerIsRunning
         if karabiner, karabinerWatch == nil {
             karabinerWatch = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
                 guard let self, !Self.karabinerIsRunning else { return }
@@ -78,7 +83,7 @@ final class KeyRemapService {
             karabinerWatch?.invalidate()
             karabinerWatch = nil
         }
-        let options = karabiner ? KeyRemapSupport.Options.none : self.options
+        let writes = active && !karabiner
         let client = IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault)
         defer { withExtendedLifetime(client) {} }
         guard let services = IOHIDEventSystemClientCopyServices(client) as? [IOHIDServiceClient] else { return }
@@ -93,10 +98,25 @@ final class KeyRemapService {
             let product = IOHIDServiceClientCopyProperty(service, kIOHIDProductKey as CFString) as? String
             guard !KeyRemapSupport.isVirtualKeyboard(product: product) else { continue }
             let existing = KeyRemapSupport.mappings(from: IOHIDServiceClientCopyProperty(service, property))
-            let wanted = KeyRemapSupport.merged(existing: existing, options: options)
+            let wanted = writes
+                ? KeyRemapSupport.merged(existing: existing, options: options, system: Self.systemMappings(of: service))
+                : KeyRemapSupport.cleared(existing)
             guard wanted != existing else { continue }
             _ = IOHIDServiceClientSetProperty(service, property, KeyRemapSupport.table(wanted) as CFArray)
         }
+    }
+
+    /// The table the system's own Modifier Keys setting gave a keyboard. It
+    /// sits among the keyboard's service properties, which the event system's
+    /// client does not hand out, so it is read from the registry.
+    private static func systemMappings(of service: IOHIDServiceClient) -> [KeyRemapSupport.Mapping] {
+        guard let id = (IOHIDServiceClientGetRegistryID(service) as? NSNumber)?.uint64Value else { return [] }
+        let entry = IOServiceGetMatchingService(kIOMainPortDefault, IORegistryEntryIDMatching(id))
+        guard entry != 0 else { return [] }
+        defer { IOObjectRelease(entry) }
+        let properties = IORegistryEntryCreateCFProperty(entry, "HIDEventServiceProperties" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? [String: Any]
+        return KeyRemapSupport.mappings(from: properties?["HIDKeyboardModifierMappingPairs"])
     }
 
     /// A keyboard that connects, or comes back after sleep, starts with an
@@ -128,9 +148,18 @@ final class KeyRemapService {
             Self.drain(iterator)
             iterators.append(iterator)
         }
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+        let center = NSWorkspace.shared.notificationCenter
+        observers.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.scheduleApply()
+        })
+        // A change in Modifier Keys rewrites the system's table at once; it is
+        // read again when System Settings goes to the back or quits.
+        for name in [NSWorkspace.didDeactivateApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                guard app?.bundleIdentifier == "com.apple.systempreferences" else { return }
+                self?.scheduleApply()
+            })
         }
     }
 
@@ -141,8 +170,8 @@ final class KeyRemapService {
         iterators = []
         if let notifyPort { IONotificationPortDestroy(notifyPort) }
         notifyPort = nil
-        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
-        wakeObserver = nil
+        observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        observers = []
     }
 
     private static func drain(_ iterator: io_iterator_t) {
