@@ -8,56 +8,69 @@ enum KeyRemapTests {
     static func run(_ suite: TestSuite) {
         typealias Support = KeyRemapSupport
         typealias Mapping = Support.Mapping
-        let all = Support.Options(swapCommandControl: true, f13Globe: true, optionFineSteps: true)
-        let foreign = Mapping(source: 0x7_0000_0039, destination: 0x7_0000_006D)
+        typealias Rule = Support.Rule
+        let swap = [Rule(from: Support.leftCommand, to: Support.leftControl),
+                    Rule(from: Support.leftControl, to: Support.leftCommand)]
+        let globe = Rule(from: Support.f13, to: Support.globe)
+        let foreign = Mapping(source: 0x7_0000_0035, destination: 0x7_0000_0029)
 
-        let fresh = Support.merged(existing: [], options: all)
-        suite.expect(fresh.contains(Mapping(source: Support.leftCommand, destination: Support.leftControl))
-                     && fresh.contains(Mapping(source: Support.leftControl, destination: Support.leftCommand))
-                     && fresh.contains(Mapping(source: Support.f13, destination: Support.globe))
-                     && fresh.count == 3,
-                     "Command and Control trade places and F13 becomes the globe key")
-        let shared = Support.merged(existing: [foreign], options: all)
-        suite.expect(shared.first == foreign && shared.count == 4,
-                     "another tool's mapping on the same keyboard stays")
-        suite.expect(Support.merged(existing: shared, options: all) == shared,
-                     "applying again changes nothing, so nothing is written")
-        suite.expect(Support.merged(existing: shared, options: .none) == [foreign],
-                     "turning it off or quitting removes only this feature's entries")
-        let globeOnly = Support.Options(swapCommandControl: false, f13Globe: true, optionFineSteps: false)
-        suite.expect(Support.merged(existing: fresh, options: globeOnly) == [Mapping(source: Support.f13, destination: Support.globe)],
-                     "turning the swap off takes both halves of it out")
-
-        // The Mac's own Modifier Keys setting swapping both pairs, as this Mac's has it.
-        let systemSwap = [Mapping(source: Support.leftControl, destination: Support.leftCommand),
-                          Mapping(source: Support.leftCommand, destination: Support.leftControl),
-                          Mapping(source: 0x7_0000_00E4, destination: 0x7_0000_00E7),
-                          Mapping(source: 0x7_0000_00E7, destination: 0x7_0000_00E4)]
-        let swapOff = Support.Options(swapCommandControl: false, f13Globe: false, optionFineSteps: false)
-        let swapOn = Support.Options(swapCommandControl: true, f13Globe: false, optionFineSteps: false)
-        func pressed(_ key: UInt64, system: [Mapping], options: Support.Options) -> UInt64 {
+        /// What a key ends up as: the system's table first, then this feature's.
+        func pressed(_ key: UInt64, rules: [Rule], system: [Mapping] = []) -> UInt64 {
             let first = system.first { $0.source == key }?.destination ?? key
-            return Support.mappings(for: options, system: system).first { $0.source == first }?.destination ?? first
+            return Support.mappings(for: rules, system: system).first { $0.source == first }?.destination ?? first
         }
-        suite.expect(pressed(Support.leftControl, system: systemSwap, options: swapOff) == Support.leftControl
-                     && pressed(Support.leftCommand, system: systemSwap, options: swapOff) == Support.leftCommand,
-                     "with the switch off, Control is Control even when Modifier Keys swaps it")
-        suite.expect(pressed(Support.leftControl, system: systemSwap, options: swapOn) == Support.leftCommand
-                     && pressed(Support.leftCommand, system: systemSwap, options: swapOn) == Support.leftControl
-                     && Support.mappings(for: swapOn, system: systemSwap).isEmpty,
-                     "with the switch on, Modifier Keys' swap is the one wanted and nothing is added on top")
-        for system in [[], [Mapping(source: Support.leftCommand, destination: Support.leftCommand)]] {
-            suite.expect(pressed(Support.leftControl, system: system, options: swapOn) == Support.leftCommand
-                         && pressed(Support.leftControl, system: system, options: swapOff) == Support.leftControl
-                         && Support.mappings(for: swapOff, system: system).isEmpty,
-                         "without a swap in Modifier Keys the switch alone decides")
+
+        let fresh = Support.merged(existing: [], rules: swap + [globe])
+        suite.expect(Support.sameTable(fresh, [Mapping(source: Support.leftCommand, destination: Support.leftControl),
+                                              Mapping(source: Support.leftControl, destination: Support.leftCommand),
+                                              Mapping(source: Support.f13, destination: Support.globe)]),
+                     "each rule is one entry: Command and Control trade places and F13 becomes the globe key")
+        let shared = Support.merged(existing: [foreign], rules: swap + [globe])
+        suite.expect(shared.first == foreign && shared.count == 4,
+                     "another tool's mapping for a key this feature does not list stays")
+        suite.expect(Support.sameTable(Support.merged(existing: shared.reversed(), rules: swap + [globe]), shared),
+                     "applying again gives the same table, in whatever order the system lists it")
+        suite.expect(Support.cleared(shared) == [foreign]
+                     && Support.merged(existing: shared, rules: []) == [foreign],
+                     "no rules, or quitting, removes only this feature's entries")
+        suite.expect(Support.merged(existing: fresh, rules: [globe]) == [Mapping(source: Support.f13, destination: Support.globe)],
+                     "removing a rule takes its entry out")
+        let oneWay = [Rule(from: Support.leftCommand, to: Support.leftControl)]
+        suite.expect(pressed(Support.leftCommand, rules: oneWay) == Support.leftControl
+                     && pressed(Support.leftControl, rules: oneWay) == Support.leftControl
+                     && pressed(Support.rightCommand, rules: oneWay) == Support.rightCommand,
+                     "a rule changes its key alone: the others keep their meaning")
+        suite.expect(Support.keyMap([Rule(from: Support.capsLock, to: Support.escape),
+                                     Rule(from: Support.capsLock, to: Support.tab)])[Support.capsLock] == Support.escape,
+                     "the first rule for a key counts")
+        let fn = Support.keyMap([Rule(from: Support.globe, to: Support.leftControl)])
+        suite.expect(fn[Support.globe] == Support.leftControl && fn[Support.keyboardGlobe] == Support.leftControl,
+                     "a rule for 🌐 covers both pages the key comes on")
+
+        // This Mac's own Modifier Keys setting: Command and Control swapped on
+        // both sides, with the entries it adds for Caps Lock and 🌐.
+        let systemSwap = [Mapping(source: Support.capsLock, destination: Support.capsLock),
+                          Mapping(source: Support.leftControl, destination: Support.leftCommand),
+                          Mapping(source: Support.keyboardGlobe, destination: Support.globe),
+                          Mapping(source: Support.rightControl, destination: Support.rightCommand),
+                          Mapping(source: Support.globe, destination: Support.globe),
+                          Mapping(source: Support.rightCommand, destination: Support.rightControl),
+                          Mapping(source: Support.leftCommand, destination: Support.leftControl)]
+        let keys = [Support.leftControl, Support.leftCommand, Support.rightControl, Support.rightCommand,
+                    Support.capsLock, Support.globe, Support.keyboardGlobe, Support.f13, Support.escape]
+        for rules in [[], swap, oneWay, swap + [globe], [Rule(from: Support.globe, to: Support.escape)]] {
+            let wanted = Support.keyMap(rules)
+            suite.expect(keys.allSatisfy { key in
+                let expected = key == Support.keyboardGlobe && wanted[key] == nil ? Support.globe : (wanted[key] ?? key)
+                return pressed(key, rules: rules, system: systemSwap) == expected
+            }, "with Modifier Keys swapping both sides, every key does what the rules say and nothing else")
         }
-        let controlToCaps = [Mapping(source: Support.leftControl, destination: 0x7_0000_0039)]
-        suite.expect(Support.mappings(for: swapOn, system: controlToCaps) == Support.mappings(for: swapOn)
-                     && Support.mappings(for: swapOff, system: controlToCaps).isEmpty,
-                     "when Modifier Keys sends a key elsewhere the swap goes on top, as before")
-        suite.expect(Support.cleared(Support.merged(existing: [foreign], options: swapOff, system: systemSwap)) == [foreign],
-                     "quitting takes out the entries that undo Modifier Keys' swap too")
+        suite.expect(pressed(Support.rightCommand, rules: swap, system: systemSwap) == Support.rightCommand,
+                     "right Command stays Command when only the left keys have rules")
+        let capsToControl = [Mapping(source: Support.capsLock, destination: Support.leftControl)]
+        suite.expect(pressed(Support.leftControl, rules: [], system: capsToControl) == Support.leftControl
+                     && pressed(Support.leftControl, rules: swap, system: capsToControl) == Support.leftCommand,
+                     "when Modifier Keys sends two keys to one, the key that is that one keeps its rule")
 
         let reported: [[String: Any]] = [["HIDKeyboardModifierMappingSrc": NSNumber(value: 30064771299 as UInt64),
                                           "HIDKeyboardModifierMappingDst": NSNumber(value: 30064771296 as UInt64)]]
@@ -71,13 +84,22 @@ enum KeyRemapTests {
                      && !Support.isVirtualKeyboard(product: nil),
                      "Karabiner's virtual keyboard is left alone so the swap is never applied twice")
 
-        let defaults = UserDefaults(suiteName: "vorss.tests.keyremap")!
-        defaults.removePersistentDomain(forName: "vorss.tests.keyremap")
-        suite.expect(Support.Options.read(defaults) == all, "every change is on until turned off")
-        defaults.set(false, forKey: Support.f13GlobeKey)
-        suite.expect(!Support.Options.read(defaults).f13Globe && Support.Options.read(defaults).mapsKeys,
-                     "each change turns off on its own")
-        defaults.removePersistentDomain(forName: "vorss.tests.keyremap")
+        suite.expect(Support.decode(Support.encode(swap + [globe])) == swap + [globe]
+                     && Support.decode("").isEmpty && Support.decode("zz>1,E3").isEmpty,
+                     "rules are kept as text and read back; a broken pair is skipped")
+        let name = "vorss.tests.keyremap"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        suite.expect(Support.rules(defaults) == swap + [globe], "with nothing kept, the rules are the setup Karabiner had")
+        defaults.set(false, forKey: Support.legacySwapKey)
+        Support.migrate(defaults)
+        suite.expect(Support.rules(defaults) == [globe] && defaults.object(forKey: Support.legacySwapKey) == nil
+                     && defaults.object(forKey: Support.legacyGlobeKey) == nil,
+                     "the switches turn into rules once, as they were set, and are then forgotten")
+        defaults.set("", forKey: Support.rulesKey)
+        Support.migrate(defaults)
+        suite.expect(Support.rules(defaults).isEmpty, "an emptied list stays empty")
+        defaults.removePersistentDomain(forName: name)
 
         suite.expect(Support.mediaKey(functionKeyCode: 122) == .brightnessDown
                      && Support.mediaKey(functionKeyCode: 120) == .brightnessUp

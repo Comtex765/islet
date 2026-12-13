@@ -6,7 +6,7 @@ import IOKit
 import IOKit.hid
 import IOKit.hidsystem
 
-/// Personal build: applies `KeyRemapSupport`. The key swaps are written to
+/// Personal build: applies `KeyRemapSupport`. The key rules are written to
 /// each keyboard's own mapping table, as hidutil does, again whenever a
 /// keyboard appears, the Mac wakes or System Settings (where Modifier Keys
 /// changes the system's own table) is left, and taken back out on quit.
@@ -15,9 +15,9 @@ import IOKit.hidsystem
 final class KeyRemapService {
     static let shared = KeyRemapService()
 
-    private var options = KeyRemapSupport.Options.none
+    private var rules: [KeyRemapSupport.Rule] = []
     /// From the first sync until quit, every keyboard's table says what the
-    /// switches say, even with them off when Modifier Keys swaps the keys.
+    /// rules say, and Modifier Keys' changes are undone, even with no rules.
     private var active = false
     private var notifyPort: IONotificationPortRef?
     private var iterators: [io_iterator_t] = []
@@ -33,10 +33,12 @@ final class KeyRemapService {
     func syncWithPreferences() {
         guard KeyRemapSupport.isAvailable else { return }
         active = true
-        options = KeyRemapSupport.Options.read(.standard)
+        let defaults = UserDefaults.standard
+        KeyRemapSupport.migrate(defaults)
+        rules = KeyRemapSupport.rules(defaults)
         applyMappings()
         watchKeyboards()
-        if options.optionFineSteps { startTap() } else { stopTap() }
+        if defaults.object(forKey: KeyRemapSupport.optionFineStepsKey) as? Bool ?? true { startTap() } else { stopTap() }
     }
 
     /// Quitting takes the swaps back out, so the keyboard is plain again.
@@ -99,9 +101,10 @@ final class KeyRemapService {
             guard !KeyRemapSupport.isVirtualKeyboard(product: product) else { continue }
             let existing = KeyRemapSupport.mappings(from: IOHIDServiceClientCopyProperty(service, property))
             let wanted = writes
-                ? KeyRemapSupport.merged(existing: existing, options: options, system: Self.systemMappings(of: service))
+                ? KeyRemapSupport.merged(existing: existing, rules: rules, system: Self.systemMappings(of: service))
                 : KeyRemapSupport.cleared(existing)
-            guard wanted != existing else { continue }
+            // Writing a table lets go of any key held, so an equal one is left alone.
+            guard !KeyRemapSupport.sameTable(wanted, existing) else { continue }
             _ = IOHIDServiceClientSetProperty(service, property, KeyRemapSupport.table(wanted) as CFArray)
         }
     }

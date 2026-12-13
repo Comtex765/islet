@@ -5,11 +5,12 @@ import CoreGraphics
 import Foundation
 
 /// Personal build: the keyboard changes that used to take Karabiner-Elements.
-/// Left Command and left Control trade places, and F13 acts as the 🌐 (fn)
-/// key, on every keyboard through its own key mapping, so the whole system
-/// sees the change and no driver is needed. Option with the brightness and
-/// volume keys, or with F1, F2, F11 and F12, takes the system's quarter
-/// steps instead of opening Settings.
+/// Each rule turns one key into another, on every keyboard through its own key
+/// mapping, so the whole system sees the change and no driver is needed. As
+/// with Karabiner, while the rules apply the Mac's own Modifier Keys setting
+/// is set aside: a key without a rule does what it says. Option with the
+/// brightness and volume keys, or with F1, F2, F11 and F12, takes the
+/// system's quarter steps instead of opening Settings.
 enum KeyRemapSupport {
     #if VORSSAINT_PERSONAL
     static let isAvailable = true
@@ -17,78 +18,152 @@ enum KeyRemapSupport {
     static let isAvailable = false
     #endif
 
-    static let swapCommandControlKey = "keyRemapSwapCommandControl"
-    static let f13GlobeKey = "keyRemapF13Globe"
+    static let rulesKey = "keyRemapRules"
     static let optionFineStepsKey = "keyRemapOptionFineSteps"
-
-    struct Options: Equatable {
-        var swapCommandControl = false
-        var f13Globe = false
-        var optionFineSteps = false
-
-        static let none = Options()
-
-        /// Each one is on until turned off: they replace a setup already in use.
-        static func read(_ defaults: UserDefaults) -> Options {
-            func value(_ key: String) -> Bool { defaults.object(forKey: key) as? Bool ?? true }
-            return Options(swapCommandControl: value(swapCommandControlKey),
-                           f13Globe: value(f13GlobeKey),
-                           optionFineSteps: value(optionFineStepsKey))
-        }
-
-        var mapsKeys: Bool { swapCommandControl || f13Globe }
-    }
+    /// The two switches the rules replace, read once to write the first rules.
+    static let legacySwapKey = "keyRemapSwapCommandControl"
+    static let legacyGlobeKey = "keyRemapF13Globe"
 
     /// HID usages as key mapping tables take them: the page above the usage.
     static let leftControl: UInt64 = 0x7_0000_00E0
+    static let leftShift: UInt64 = 0x7_0000_00E1
+    static let leftOption: UInt64 = 0x7_0000_00E2
     static let leftCommand: UInt64 = 0x7_0000_00E3
+    static let rightControl: UInt64 = 0x7_0000_00E4
+    static let rightShift: UInt64 = 0x7_0000_00E5
+    static let rightOption: UInt64 = 0x7_0000_00E6
+    static let rightCommand: UInt64 = 0x7_0000_00E7
+    static let capsLock: UInt64 = 0x7_0000_0039
+    static let escape: UInt64 = 0x7_0000_0029
+    static let tab: UInt64 = 0x7_0000_002B
+    static let returnKey: UInt64 = 0x7_0000_0028
+    static let delete: UInt64 = 0x7_0000_002A
+    static let forwardDelete: UInt64 = 0x7_0000_004C
+    static let space: UInt64 = 0x7_0000_002C
     static let f13: UInt64 = 0x7_0000_0068
     /// The 🌐 (fn) key, on Apple's top-case page, as the system's own Modifier
     /// Keys setting writes it.
     static let globe: UInt64 = 0xFF_0000_0003
+    /// The same key as some keyboards send it, on Apple's keyboard page.
+    static let keyboardGlobe: UInt64 = 0xFF01_0000_0003
 
-    struct Mapping: Equatable {
+    /// The keys a rule can name, in the order the menus list them. These are
+    /// the keys this feature takes charge of: an entry for one of them in a
+    /// keyboard's table is its own, and every other entry belongs to someone else.
+    static let keys: [UInt64] = [leftControl, leftOption, leftCommand, leftShift,
+                                 rightControl, rightOption, rightCommand, rightShift,
+                                 capsLock, globe, escape, tab, returnKey, delete, forwardDelete, space]
+        + (0..<8).map { f13 + UInt64($0) }
+
+    struct Rule: Hashable {
+        var from: UInt64
+        var to: UInt64
+    }
+
+    struct Mapping: Hashable {
         let source: UInt64
         let destination: UInt64
     }
 
-    /// The keys this feature remaps. Entries for them in a keyboard's table
-    /// are its own and are replaced; every other entry belongs to someone else.
-    static let ownedSources: Set<UInt64> = [leftControl, leftCommand, f13]
+    // MARK: Rules
 
-    /// The entries this feature writes. `system` is the table the system's own
-    /// Modifier Keys setting gave the keyboard: when it already swaps left
-    /// Command and Control, a second swap here would undo it, so the entries
-    /// are worked out from where that table leaves each key. Left Command and
-    /// Control then do what the switch says, whatever Modifier Keys does.
-    static func mappings(for options: Options, system: [Mapping] = []) -> [Mapping] {
-        var result: [Mapping] = []
-        let systemTable = Dictionary(system.map { ($0.source, $0.destination) }) { _, last in last }
-        let command = systemTable[leftCommand] ?? leftCommand
-        let control = systemTable[leftControl] ?? leftControl
-        if Set([command, control]) == [leftCommand, leftControl] {
-            let swap = options.swapCommandControl
-            for (arrives, wanted) in [(command, swap ? leftControl : leftCommand),
-                                      (control, swap ? leftCommand : leftControl)] where arrives != wanted {
-                result.append(Mapping(source: arrives, destination: wanted))
-            }
-        } else if options.swapCommandControl {
-            // Modifier Keys sends one of them to another key; the swap goes on top.
-            result.append(Mapping(source: leftCommand, destination: leftControl))
-            result.append(Mapping(source: leftControl, destination: leftCommand))
+    /// Kept as `from>to` pairs of hex usages, comma separated; an empty text
+    /// is no rules, and no text at all means the switches came first.
+    static func encode(_ rules: [Rule]) -> String {
+        rules.map { String($0.from, radix: 16, uppercase: true) + ">" + String($0.to, radix: 16, uppercase: true) }
+            .joined(separator: ",")
+    }
+
+    static func decode(_ text: String) -> [Rule] {
+        text.split(separator: ",").compactMap { pair in
+            let parts = pair.split(separator: ">")
+            guard parts.count == 2, let from = UInt64(parts[0], radix: 16), let to = UInt64(parts[1], radix: 16)
+            else { return nil }
+            return Rule(from: from, to: to)
         }
-        if options.f13Globe { result.append(Mapping(source: f13, destination: globe)) }
+    }
+
+    /// What the two switches did, as rules. Each was on until turned off.
+    static func legacyRules(_ defaults: UserDefaults) -> [Rule] {
+        var rules: [Rule] = []
+        if defaults.object(forKey: legacySwapKey) as? Bool ?? true {
+            rules += [Rule(from: leftCommand, to: leftControl), Rule(from: leftControl, to: leftCommand)]
+        }
+        if defaults.object(forKey: legacyGlobeKey) as? Bool ?? true {
+            rules.append(Rule(from: f13, to: globe))
+        }
+        return rules
+    }
+
+    static func rules(_ defaults: UserDefaults) -> [Rule] {
+        guard let text = defaults.string(forKey: rulesKey) else { return legacyRules(defaults) }
+        return decode(text)
+    }
+
+    /// Writes the switches' rules the first time, so the list starts where they were.
+    static func migrate(_ defaults: UserDefaults) {
+        guard defaults.string(forKey: rulesKey) == nil else { return }
+        defaults.set(encode(legacyRules(defaults)), forKey: rulesKey)
+        defaults.removeObject(forKey: legacySwapKey)
+        defaults.removeObject(forKey: legacyGlobeKey)
+    }
+
+    /// The first rule for a key counts. 🌐 stands for both of the pages it comes on.
+    static func keyMap(_ rules: [Rule]) -> [UInt64: UInt64] {
+        var result: [UInt64: UInt64] = [:]
+        for rule in rules where result[rule.from] == nil {
+            result[rule.from] = rule.to
+            if rule.from == globe, result[keyboardGlobe] == nil { result[keyboardGlobe] = rule.to }
+        }
         return result
     }
 
+    // MARK: Key mapping
+
+    /// The entries this feature writes. `system` is the table the Mac's own
+    /// Modifier Keys setting gave the keyboard; the system reads it before
+    /// this one, so each key is taken on from where that table leaves it, and
+    /// in the end every key does what the rules say and nothing else. When
+    /// that table sends two keys to one place they cannot be told apart, and
+    /// the key that is that place keeps it.
+    static func mappings(for rules: [Rule], system: [Mapping] = []) -> [Mapping] {
+        let wanted = keyMap(rules)
+        var systemTable: [UInt64: UInt64] = [:]
+        for entry in system where systemTable[entry.source] == nil { systemTable[entry.source] = entry.destination }
+        let involved = Set(wanted.keys).union(systemTable.keys).union(systemTable.values)
+        var claims: [UInt64: (key: UInt64, wanted: UInt64)] = [:]
+        for key in involved.sorted() {
+            let arrives = systemTable[key] ?? key
+            if let claim = claims[arrives], claim.key == arrives || key != arrives { continue }
+            claims[arrives] = (key, wanted[key] ?? key)
+        }
+        return claims.filter { $0.key != $0.value.wanted }
+            .map { Mapping(source: $0.key, destination: $0.value.wanted) }
+            .sorted { $0.source < $1.source }
+    }
+
+    /// The keys whose entries are this feature's: every key it lists, and any
+    /// key it writes an entry for.
+    static func owned(_ mappings: [Mapping]) -> Set<UInt64> {
+        Set(keys).union([keyboardGlobe]).union(mappings.map(\.source))
+    }
+
     /// A keyboard's table with this feature's entries brought up to date.
-    static func merged(existing: [Mapping], options: Options, system: [Mapping] = []) -> [Mapping] {
-        cleared(existing) + mappings(for: options, system: system)
+    static func merged(existing: [Mapping], rules: [Rule], system: [Mapping] = []) -> [Mapping] {
+        let entries = mappings(for: rules, system: system)
+        let owned = owned(entries)
+        return existing.filter { !owned.contains($0.source) } + entries
     }
 
     /// A keyboard's table without this feature's entries: what quitting leaves.
     static func cleared(_ existing: [Mapping]) -> [Mapping] {
-        existing.filter { !ownedSources.contains($0.source) }
+        let owned = owned([])
+        return existing.filter { !owned.contains($0.source) }
+    }
+
+    /// Two tables that hold the same entries, in whatever order the system lists them.
+    static func sameTable(_ a: [Mapping], _ b: [Mapping]) -> Bool {
+        Set(a) == Set(b) && a.count == b.count
     }
 
     /// Reads a table as the system reports it.
