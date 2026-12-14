@@ -8,7 +8,7 @@ enum AppInfo {
     /// Islet, this fork's own build, with its own name, icon and bundle id
     /// as TRADEMARKS.md asks of unofficial builds; its Developer build too.
     static let isletBundleIdentifier = "io.github.comtex765.islet"
-    static let isletRepositoryURL = URL(string: "https://github.com/Comtex765/islet")!
+    static let isletRepositoryURL = URL(string: "https://github.com/Fendrar/islet")!
     static var isIsletBuild: Bool {
         (Bundle.main.bundleIdentifier ?? "").hasPrefix(isletBundleIdentifier)
     }
