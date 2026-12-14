@@ -388,6 +388,32 @@ enum ShelfFeatureTests {
                                                        tileSize: revealTile, spacing: 10, inset: 4)
                == CGSize(width: 424, height: 240),
                "a sideways strip laid out before it has a size still covers its tiles, and fills the visible area once it has one")
+        // 424 points hold four 78-point tiles a row; 320 points hold three rows.
+        suite.expect(ShelfTileLayout.islandHeight(count: 1, width: 424, maximumHeight: 320) == 96
+               && ShelfTileLayout.islandHeight(count: 4, width: 424, maximumHeight: 320) == 96
+               && ShelfTileLayout.islandHeight(count: 5, width: 424, maximumHeight: 320) == 194
+               && ShelfTileLayout.islandHeight(count: 12, width: 424, maximumHeight: 320) == 292
+               && ShelfTileLayout.islandHeight(count: 40, width: 424, maximumHeight: 320) == 292
+               && ShelfTileLayout.islandHeight(count: 3, width: 424, maximumHeight: 0) == 96,
+               "the personal island's shelf is one row until a row is full, grows a row at a time, and scrolls past what a page holds")
+        suite.expect(ShelfTileLayout.gridHeight(rows: 2) == ShelfTileLayout.sidewaysDocumentSize(
+                        itemCount: 2, rows: 2, visibleSize: .zero, tileSize: ShelfTileLayout.tileSize,
+                        spacing: ShelfTileLayout.spacing, inset: ShelfTileLayout.inset).height,
+               "the island's rows are as tall as the tiles the shelf lays out")
+        let island = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), safeAreaTop: 32,
+                                   cameraWidth: 185, layout: .compact, compactSideRoom: 200)
+        let chrome = island.headerTopInset + island.headerChromeHeight
+        let oneRow = ShelfTileLayout.islandHeight(count: 2, width: island.contentWidth, maximumHeight: island.pageBudget)
+        suite.expect(island.expandedSize(module: .files, shelfTileCount: 2).height == chrome + oneRow
+                        && oneRow == ShelfTileLayout.gridHeight(rows: 1)
+                        && island.expandedSize(module: .files, shelfTileCount: 0).height == chrome + NotchLayout.emptyHeight
+                        && island.expandedSize(module: .files, shelfTileCount: 2, shelfStatusHeight: 30).height
+                        == chrome + oneRow + 30
+                        && island.expandedSize(module: .files).height == chrome + island.contentBudget,
+                     "the personal Files page is as tall as its row of files and the line under them, not the preset's page")
+        suite.expect(island.expandedSize(module: .files, shelfTileCount: 400).height
+                        <= chrome + island.pageBudget,
+                     "a full shelf stops at a readable page and scrolls")
 
         let singleScreen = [ShelfEdgeScreen(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
                                             visibleFrame: CGRect(x: 0, y: 0, width: 1920, height: 1080))]

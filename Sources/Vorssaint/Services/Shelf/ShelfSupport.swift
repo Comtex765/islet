@@ -111,6 +111,27 @@ enum ShelfRevealSupport {
 }
 
 enum ShelfTileLayout {
+    static let tileSize = CGSize(width: 78, height: 88)
+    static let spacing: CGFloat = 10
+    static let inset: CGFloat = 4
+
+    /// How tall `rows` rows of tiles stand, with the insets above and below.
+    static func gridHeight(rows: Int) -> CGFloat {
+        let rows = max(1, rows)
+        return inset * 2 + CGFloat(rows) * tileSize.height + CGFloat(rows - 1) * spacing
+    }
+
+    /// The personal island's shelf: as many rows as `count` tiles need across
+    /// `width`, at most as many as `maximumHeight` holds; past those they scroll.
+    static func islandHeight(count: Int, width: CGFloat, maximumHeight: CGFloat) -> CGFloat {
+        let columns = columnCount(contentWidth: max(width, 276), tileWidth: tileSize.width,
+                                  spacing: spacing, inset: inset)
+        let needed = max(1, Int(ceil(Double(count) / Double(columns))))
+        let fitting = rowCount(contentHeight: maximumHeight, tileHeight: tileSize.height,
+                               spacing: spacing, inset: inset)
+        return gridHeight(rows: min(needed, fitting))
+    }
+
     /// How many tile columns fit a given width, never fewer than one so a
     /// narrow panel still lays out.
     static func columnCount(contentWidth: CGFloat,

@@ -941,7 +941,28 @@ final class NotchService: ObservableObject {
                                      timerMode: NotchTimerService.shared.session.hasSession
                                         ? NotchTimerService.shared.session.mode : NotchTimerSupport.savedMode(),
                                      agentsHeight: module == .agents && !detail && !panel
-                                        ? agentsContentHeight(width: geometry.contentWidth) : nil)
+                                        ? agentsContentHeight(width: geometry.contentWidth) : nil,
+                                     shelfTileCount: module == .files ? shelfTileCount : nil,
+                                     shelfStatusHeight: module == .files ? shelfStatusHeight : 0)
+    }
+
+    /// The personal island's Files page fits the shelf's rows; nil leaves it
+    /// the whole page, as while a drag chooses where its files go.
+    private var shelfTileCount: Int? {
+        guard NotchHomeSupport.isEnabled, AppFeature.shelf.isAvailable, !choosingFileDropDestination else { return nil }
+        return ShelfService.shared.visibleItems.count
+    }
+
+    /// The lines the Files page shows under the shelf: how the last archive
+    /// ended, and the way back to an unfinished media task.
+    private var shelfStatusHeight: CGFloat {
+        let tools = NotchFileToolsService.shared
+        guard AppFeature.mediaTools.isAvailable, !tools.mediaPresented else { return 0 }
+        let line = NotchLayout.rowSpacing + 22
+        var height: CGFloat = 0
+        if !tools.isRunning, tools.failure != nil || !tools.outputURLs.isEmpty || tools.wasCancelled { height += line }
+        if tools.mediaSession != nil { height += line }
+        return height
     }
 
     /// The AI page is as tall as the cards it shows; nil while the logs are

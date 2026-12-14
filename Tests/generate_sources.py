@@ -1628,7 +1628,7 @@ def main():
           + declaration(shelf, "    func completeInternalDrag(")
           + "}\nenum ShelfTilesView {\n"
           + "static let tileSize = NSSize(width: 78, height: 88), spacing: CGFloat = 10, inset: CGFloat = 4\n"
-          + "final class FlippedView: NSView { var sideways = false }\n"
+          + "final class FlippedView: NSView { var sideways = false; var wraps = false }\n"
           + declaration(shelf_tiles, "    final class Coordinator")
           + declaration(shelf_tiles, "    private static func revealIfNeeded(")
           + declaration(shelf_tiles, "    static func rebuildTiles(")

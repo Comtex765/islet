@@ -2793,7 +2793,8 @@ struct NotchGeometry: Equatable {
                       fileMediaHeight: CGFloat? = nil, systemCards: Int = 6, toolCount: Int? = 8,
                       capturePreviewHeight: CGFloat? = nil,
                       timerHasSession: Bool = false, timerMode: NotchTimerMode = .timer,
-                      agentsHeight: CGFloat? = nil) -> CGSize {
+                      agentsHeight: CGFloat? = nil,
+                      shelfTileCount: Int? = nil, shelfStatusHeight: CGFloat = 0) -> CGSize {
         let budget = contentBudget
         let showsCapturePreview = module == .captures && !detail && capturePreviewHeight != nil
         let showsFileMedia = module == .files && !detail && fileMediaHeight != nil
@@ -2855,6 +2856,14 @@ struct NotchGeometry: Equatable {
                 // Only the cards a person chose; a short set leaves a short island.
                 contentHeight = min(budget, agentsHeight.map { $0 > 0 ? $0 : NotchLayout.emptyHeight } ?? budget)
             // Lists and previews fill the chosen content budget.
+            case .files where shelfTileCount != nil && layout != .custom:
+                // The personal island's shelf is as tall as its rows of files,
+                // up to a readable page past which they scroll, with the line
+                // an archive leaves below them.
+                let count = shelfTileCount ?? 0
+                contentHeight = count == 0 ? NotchLayout.emptyHeight
+                    : ShelfTileLayout.islandHeight(count: count, width: contentWidth,
+                                                   maximumHeight: pageBudget - shelfStatusHeight) + shelfStatusHeight
             case .notifications where NotchHomeSupport.isEnabled && layout != .custom:
                 // The personal inbox is a list read top to bottom, so it
                 // takes a taller page than the preset's.

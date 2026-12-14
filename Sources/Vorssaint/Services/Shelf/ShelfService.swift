@@ -1487,8 +1487,10 @@ final class ShelfService: ObservableObject {
         endInteraction()
         guard !draggedIDs.isEmpty else { return }
         // Files dropped onto the island kept it pinned for this move; once
-        // one leaves for its destination the island closes on its own.
-        let releasesDropHold = fromNotch && dropAccepted && notch.holdsForDroppedFiles
+        // one leaves for its destination the island closes on its own. The
+        // personal island stays pinned while the shelf has files: emptying
+        // it ends the hold.
+        let releasesDropHold = fromNotch && dropAccepted && notch.holdsForDroppedFiles && !NotchHomeSupport.isEnabled
         defer { if releasesDropHold { notch.releaseDroppedFilesHold(collapsing: true) } }
 
         let defaults = UserDefaults.standard

@@ -99,10 +99,14 @@ struct ShelfTilesView: NSViewRepresentable {
     /// The island lays tiles out sideways: rows fill its height and columns
     /// continue past its edge, so a short strip never scrolls down.
     var sideways = false
+    /// With `sideways`, the island's tiles wrap into rows read left to right
+    /// instead, and the island grows to hold them (the personal build's);
+    /// past its tallest the rows scroll down.
+    var wraps = false
 
-    static let tileSize = NSSize(width: 78, height: 88)
-    static let spacing: CGFloat = 10
-    static let inset: CGFloat = 4
+    static let tileSize = ShelfTileLayout.tileSize
+    static let spacing = ShelfTileLayout.spacing
+    static let inset = ShelfTileLayout.inset
 
     func makeNSView(context: Context) -> NSScrollView {
         // A view built now has nothing to reveal: the docked shelf rebuilds
@@ -125,14 +129,16 @@ struct ShelfTilesView: NSViewRepresentable {
         scroll.hasHorizontalScroller = false
         scroll.hasVerticalScroller = false
         scroll.scrollerStyle = .overlay
-        scroll.horizontalScrollElasticity = sideways ? .allowed : .none
-        scroll.verticalScrollElasticity = sideways ? .none : .allowed
+        let strip = sideways && !wraps
+        scroll.horizontalScrollElasticity = strip ? .allowed : .none
+        scroll.verticalScrollElasticity = strip ? .none : .allowed
         scroll.contentView.drawsBackground = false
         let document = FlippedView()
         // The island's own surface takes drops there, so a media drop can
         // still offer optimizing instead of landing straight on the shelf.
         document.acceptsDrops = !sideways
         document.sideways = sideways
+        document.wraps = wraps
         scroll.documentView = document
         return scroll
     }
@@ -169,18 +175,18 @@ struct ShelfTilesView: NSViewRepresentable {
         let spacing = Self.spacing
         // The document remembers its flow, so a rebuild started by a tile
         // after a merge lays out the same way SwiftUI did.
-        let sideways = (document as? FlippedView)?.sideways == true
+        let strip = (document as? FlippedView).map { $0.sideways && !$0.wraps } == true
         let contentWidth = max(scroll.contentSize.width, 276)
         let columns = ShelfTileLayout.columnCount(contentWidth: contentWidth,
                                                    tileWidth: tile.width,
                                                    spacing: spacing,
                                                    inset: inset)
-        let rows = sideways
+        let rows = strip
             ? ShelfTileLayout.rowCount(contentHeight: scroll.contentSize.height, tileHeight: tile.height,
                                        spacing: spacing, inset: inset)
             : max(1, Int(ceil(Double(items.count) / Double(columns))))
         let frame: (Int) -> CGRect = { index in
-            sideways
+            strip
                 ? ShelfTileLayout.sidewaysTileFrame(index: index, rows: rows, tileSize: tile, spacing: spacing, inset: inset)
                 : ShelfTileLayout.tileFrame(index: index, columns: columns, tileSize: tile, spacing: spacing, inset: inset)
         }
@@ -240,7 +246,7 @@ struct ShelfTilesView: NSViewRepresentable {
             view.frame = frame(index)
         }
         existing.dropFirst(items.count).forEach { $0.removeFromSuperview() }
-        if sideways {
+        if strip {
             let size = ShelfTileLayout.sidewaysDocumentSize(itemCount: items.count, rows: rows,
                                                              visibleSize: scroll.contentSize, tileSize: tile,
                                                              spacing: spacing, inset: inset)
@@ -318,6 +324,7 @@ struct ShelfTilesView: NSViewRepresentable {
 
     private final class FlippedView: ShelfPanelMoveView {
         var sideways = false
+        var wraps = false
         override var isFlipped: Bool { true }
 
         // The island is a fixed window, so its empty tile space must not

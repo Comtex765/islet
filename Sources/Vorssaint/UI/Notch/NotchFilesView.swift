@@ -77,7 +77,8 @@ struct NotchFilesView: View {
                                pinnedIDs: shelf.pinnedIDs,
                                revealID: shelf.revealTargetID,
                                revealSerial: shelf.addSerial,
-                               sideways: true)
+                               sideways: true,
+                               wraps: NotchHomeSupport.isEnabled)
                     .frame(maxHeight: .infinity)
             }
             if showsArchiveStatus {
@@ -105,6 +106,10 @@ struct NotchFilesView: View {
             service.refreshPresentation()
         }
         .onChange(of: archives.mediaPresented) { service.refreshPresentation() }
+        // The personal island is as tall as the shelf's rows and the lines below them.
+        .onChange(of: personalPageShape) {
+            if NotchHomeSupport.isEnabled { service.refreshPresentation() }
+        }
         .onChange(of: showingActions || outputPanel != nil) { _, active in service.keepFileInteractionOpen(active) }
         .onDisappear {
             outputPanel?.cancel(nil)
@@ -119,6 +124,13 @@ struct NotchFilesView: View {
                 outputPanel?.cancel(nil)
             }
         }
+    }
+
+    /// What the personal island's height follows on this page.
+    private var personalPageShape: [Int] {
+        [shelf.visibleItems.count,
+         archives.isRunning || (archives.failure == nil && archives.outputURLs.isEmpty && !archives.wasCancelled) ? 0 : 1,
+         archives.mediaSession == nil ? 0 : 1]
     }
 
     private func mediaHeightChanged(_ height: CGFloat, id: UUID) {
@@ -190,16 +202,39 @@ struct NotchFilesView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Two lines of quiet guidance, or how many tiles are selected.
+    /// Two lines of quiet guidance, or how many tiles are selected. Beside a
+    /// camera the room is a few letters wide: there the personal island
+    /// shows neither rather than a cut word.
     @ViewBuilder private var shelfHint: some View {
         if shelf.selection.isEmpty {
-            Text(l10n.s.shelfHint)
-                .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
-                .help(l10n.s.shelfHint)
+            if NotchHomeSupport.isEnabled {
+                ViewThatFits(in: .horizontal) {
+                    // Two lines need some 150 points; any less would cut a word.
+                    hintText.frame(minWidth: 150, idealWidth: 150, maxWidth: .infinity, alignment: .leading)
+                    Color.clear.frame(width: 0, height: 0)
+                }
+            } else {
+                hintText
+            }
+        } else if NotchHomeSupport.isEnabled {
+            ViewThatFits(in: .horizontal) {
+                selectionText
+                Color.clear.frame(width: 0, height: 0)
+            }
         } else {
-            Text(String(format: l10n.s.shelfSelectedFormat, shelf.selection.count))
-                .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+            selectionText
         }
+    }
+
+    private var hintText: some View {
+        Text(l10n.s.shelfHint)
+            .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+            .help(l10n.s.shelfHint)
+    }
+
+    private var selectionText: some View {
+        Text(String(format: l10n.s.shelfSelectedFormat, shelf.selection.count))
+            .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
     }
 
     private var shelfActions: some View {
