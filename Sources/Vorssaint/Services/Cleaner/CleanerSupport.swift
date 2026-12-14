@@ -16,6 +16,8 @@ enum CleanerSupport {
     /// end: the raw value is a stable identity.
     enum Category: Int, CaseIterable, Identifiable {
         case leftovers, loginItems, caches, logs, developer, trash, deviceBackups, screenshots
+        /// What macOS counts as System Data and can be rebuilt or downloaded again.
+        case systemData
 
         var id: Int { rawValue }
     }

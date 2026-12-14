@@ -490,6 +490,7 @@ enum CleanerEligibilityTests {
         do {
             try manager.createDirectory(at: root, withIntermediateDirectories: true)
             try checkSupportDirectories(suite, home: root)
+            try checkSystemData(suite, home: root)
             try checkOrphanedAgents(suite, home: root)
             try checkUnresolvableAgentExecutable(suite, home: root)
             let installed: Set<String> = ["editor.test"]

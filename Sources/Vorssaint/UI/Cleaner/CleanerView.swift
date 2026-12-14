@@ -90,6 +90,7 @@ struct CleanerView: View {
     @AppStorage(DefaultsKey.cleanerScheduleNotify) private var scheduleNotify = true
     @AppStorage(DefaultsKey.cleanerScreenshotAgeDays)
     private var screenshotAgeDays = CleanerPolicy.defaultScreenshotAgeDays
+    @AppStorage(DefaultsKey.cleanerSystemData) private var systemDataSearch = true
     @ObservedObject private var scheduler = CleanerScheduler.shared
     @ObservedObject private var whatsAppScheduler = WhatsAppDownloadScheduler.shared
     @AppStorage(DefaultsKey.whatsAppDownloadsEnabled) private var whatsAppStored = false
@@ -170,6 +171,7 @@ struct CleanerView: View {
     private enum DisplayGroup: Int, CaseIterable, Identifiable {
         case loginItems, safeCaches, logs, developer
         case leftovers, otherCaches, deviceBackups, screenshots, trash
+        case appCaches, simulators
 
         var id: Int { rawValue }
 
@@ -177,8 +179,12 @@ struct CleanerView: View {
             switch self {
             case .loginItems, .safeCaches, .logs, .developer: return true
             case .leftovers, .otherCaches, .deviceBackups, .screenshots, .trash: return false
+            case .appCaches, .simulators: return false
             }
         }
+
+        /// Shown under a section of its own, System Data.
+        var isSystemData: Bool { self == .appCaches || self == .simulators }
 
         var categories: [CleanerSupport.Category] {
             switch self {
@@ -190,6 +196,7 @@ struct CleanerView: View {
             case .deviceBackups: return [.deviceBackups]
             case .screenshots: return [.screenshots]
             case .trash: return [.trash]
+            case .appCaches, .simulators: return [.systemData]
             }
         }
 
@@ -204,6 +211,8 @@ struct CleanerView: View {
             case .deviceBackups: return "iphone"
             case .screenshots: return "camera.viewfinder"
             case .trash: return "trash"
+            case .appCaches: return "externaldrive"
+            case .simulators: return "iphone"
             }
         }
     }
@@ -212,6 +221,8 @@ struct CleanerView: View {
         switch group {
         case .safeCaches: return cleaner.items.filter { $0.category == .caches && $0.recommended }
         case .otherCaches: return cleaner.items.filter { $0.category == .caches && !$0.recommended }
+        case .appCaches: return cleaner.items.filter { $0.category == .systemData && $0.removal == .trash }
+        case .simulators: return cleaner.items.filter { $0.category == .systemData && $0.removal != .trash }
         default: return cleaner.items.filter { group.categories.contains($0.category) }
         }
     }
@@ -227,6 +238,8 @@ struct CleanerView: View {
         case .deviceBackups: return l10n.s.cleanerCatDeviceBackups
         case .screenshots: return l10n.s.cleanerCatScreenshots
         case .trash: return l10n.s.cleanerCatTrash
+        case .appCaches: return systemDataStrings.appCachesTitle
+        case .simulators: return systemDataStrings.simulatorsTitle
         }
     }
 
@@ -243,6 +256,8 @@ struct CleanerView: View {
             return String(format: l10n.s.cleanerScreenshotsCaptionFormat,
                           CleanerPolicy.sanitizedScreenshotAgeDays(screenshotAgeDays))
         case .trash: return l10n.s.cleanerTrashNote
+        case .appCaches: return systemDataStrings.appCachesCaption
+        case .simulators: return systemDataStrings.simulatorsCaption
         }
     }
 
@@ -285,6 +300,7 @@ struct CleanerView: View {
             }
             scheduleCard
             screenshotsCard
+            systemDataCard
             if !compact, !whatsAppStored, !WhatsAppDownloadSupport.isRemovedFromBuild { whatsAppOptInCard }
             // The Settings page has its own full tool for these downloads;
             // the panel gets this one-line home so the feature is findable
@@ -335,6 +351,38 @@ struct CleanerView: View {
             }
             if !compact {
                 Text(l10n.s.cleanerScreenshotsSettingCaption)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: 380)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.05)))
+    }
+
+    // MARK: System Data
+
+    private var systemDataStrings: CleanerSystemDataStrings {
+        CleanerSystemDataStrings.localized(l10n.language)
+    }
+
+    /// Whether the scan also looks through System Data. The Settings page
+    /// explains it; the panel keeps it to one line.
+    private var systemDataCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "externaldrive").foregroundStyle(.secondary)
+                Text(systemDataStrings.optionTitle)
+                    .font(.system(size: 12, weight: .medium))
+                Spacer()
+                Toggle("", isOn: $systemDataSearch)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
+            if !compact {
+                Text(systemDataStrings.optionCaption)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -822,7 +870,9 @@ struct CleanerView: View {
     @ViewBuilder
     private var resultsGroups: some View {
         section(l10n.s.cleanerSafeSection, groups: DisplayGroup.allCases.filter(\.isSafe))
-        section(l10n.s.cleanerOptionalSection, groups: DisplayGroup.allCases.filter { !$0.isSafe })
+        section(l10n.s.cleanerOptionalSection,
+                groups: DisplayGroup.allCases.filter { !$0.isSafe && !$0.isSystemData })
+        section(systemDataStrings.section, groups: DisplayGroup.allCases.filter(\.isSystemData))
     }
 
     private var resultsHeader: some View {
@@ -876,6 +926,12 @@ struct CleanerView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
+            if group == .appCaches, !cleaner.openAppsSkipped.isEmpty {
+                Text(String(format: systemDataStrings.skippedFormat,
+                            cleaner.openAppsSkipped.joined(separator: ", ")))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
             ForEach(group_items) { item in itemRow(item) }
         } label: {
             HStack(spacing: 10) {
@@ -903,7 +959,7 @@ struct CleanerView: View {
             Toggle("", isOn: includeBinding(item)).labelsHidden().toggleStyle(.checkbox)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
-                Text(prettyPath(item.url))
+                Text(item.subtitle ?? prettyPath(item.url))
                     .font(.system(size: 10)).foregroundStyle(.tertiary)
                     .lineLimit(1).truncationMode(.head)
             }

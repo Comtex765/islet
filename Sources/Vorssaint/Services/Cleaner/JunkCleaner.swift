@@ -37,6 +37,16 @@ final class JunkCleaner: ObservableObject {
         case done(freed: Int64, failed: Int)
     }
 
+    /// How an item goes away. Everything goes to the Trash except a
+    /// simulator, which only simctl can delete.
+    enum Removal: Equatable {
+        case trash
+        /// A simulator system image and the simulators that run only on it.
+        case simulatorRuntime(identifier: String, devices: [String])
+        /// A simulator whose system image is gone.
+        case simulatorDevice(udid: String)
+    }
+
     struct Item: Identifiable, Equatable {
         let id = UUID()
         let url: URL
@@ -49,18 +59,26 @@ final class JunkCleaner: ObservableObject {
         /// Recommended items start selected and live in the safe section of
         /// the interface; the rest wait unchecked under optional.
         let recommended: Bool
+        let removal: Removal
+        /// Shown instead of the file name and the folder, when those say little.
+        let title: String?
+        let subtitle: String?
         var include: Bool
 
-        var name: String { url.lastPathComponent }
+        var name: String { title ?? url.lastPathComponent }
 
         init(url: URL, category: CleanerSupport.Category, size: Int64,
-             detail: String, recommended: Bool) {
+             detail: String, recommended: Bool, removal: Removal = .trash,
+             title: String? = nil, subtitle: String? = nil) {
             self.url = url
             self.category = category
             self.size = size
             self.detail = detail
             self.fileIdentity = UninstallerSupport.fileIdentity(at: url)
             self.recommended = recommended
+            self.removal = removal
+            self.title = title
+            self.subtitle = subtitle
             self.include = recommended
         }
 
@@ -73,6 +91,9 @@ final class JunkCleaner: ObservableObject {
     @Published var items: [Item] = []
     /// The category currently being scanned, for the progress line.
     @Published private(set) var scanningCategory: CleanerSupport.Category?
+    /// Apps that were open during the System Data search, so their caches
+    /// were left alone.
+    @Published private(set) var openAppsSkipped: [String] = []
 
     private init() {}
 
@@ -106,6 +127,7 @@ final class JunkCleaner: ObservableObject {
         scanCancellation?.cancel()
         scanCancellation = nil
         items = []
+        openAppsSkipped = []
         scanningCategory = nil
         phase = .idle
     }
@@ -122,8 +144,10 @@ final class JunkCleaner: ObservableObject {
         let cancellation = CleanerSupport.ScanCancellation()
         scanCancellation = cancellation
         items = []
+        openAppsSkipped = []
         phase = .scanning
         let screenshots = attended ? Self.screenshotSearch() : nil
+        let systemData = Self.systemDataSearch()
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard !cancellation.isCancelled else { return }
@@ -146,6 +170,16 @@ final class JunkCleaner: ObservableObject {
                 (.deviceBackups, { Self.scanDeviceBackups() }),
             ] + (screenshots.map { search in
                 [(.screenshots, { Self.scanScreenshots(in: search.folders, days: search.days) })]
+            } ?? []) + (systemData.map { strings in
+                // Simulators are never cleaned unattended, so nobody waits on simctl then.
+                [(.systemData, {
+                    let found = Self.scanSystemData(excluding: claimed, strings: strings, simulators: attended)
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.scanToken == token else { return }
+                        self.openAppsSkipped = found.skipped
+                    }
+                    return found.items
+                })]
             } ?? [])
             for (category, run) in categories {
                 guard !cancellation.isCancelled else { return }
@@ -210,9 +244,14 @@ final class JunkCleaner: ObservableObject {
                 if Self.emptyTrash() { freed += item.size } else { failed += 1 }
             }
 
+            // Simulators are deleted by simctl, for good, never moved.
+            for item in chosen where item.removal != .trash {
+                if Self.removeSimulator(item.removal) { freed += item.size } else { failed += 1 }
+            }
+
             // Emptying the Trash may have waited for Finder. Read ownership after it returns.
             let canRemove = Self.removalCheck(for: chosen)
-            for item in chosen where item.category != .trash {
+            for item in chosen where item.category != .trash && item.removal == .trash {
                 guard canRemove(item) else {
                     failed += 1
                     continue
@@ -298,6 +337,10 @@ final class JunkCleaner: ObservableObject {
         }
         if item.category == .screenshots {
             guard isScreenshotFolderChild(url), isScreenCapture(url) else { return false }
+        }
+        if item.category == .systemData {
+            // Still one of the caches the search offers, and still closed.
+            guard item.removal == .trash, isSystemDataCache(url) else { return false }
         }
         // Depth guard: anything this shallow is a root of some kind, never junk.
         return url.pathComponents.count >= 4
@@ -779,6 +822,286 @@ final class JunkCleaner: ObservableObject {
         guard size > 0 else { return [] }
         return [Item(url: url, category: .trash, size: size,
                      detail: "", recommended: false)]
+    }
+
+    // MARK: - System Data
+
+    /// The labels of the System Data search, or nil when the user turned it off.
+    private static func systemDataSearch() -> CleanerSystemDataStrings? {
+        UserDefaults.standard.bool(forKey: DefaultsKey.cleanerSystemData)
+            ? CleanerSystemDataStrings.localized(L10n.shared.language) : nil
+    }
+
+    /// Caches apps keep outside Caches, developer tools' download caches and
+    /// Xcode's simulators, with the names of what was open and kept.
+    private static func scanSystemData(excluding claimed: Set<String>, strings: CleanerSystemDataStrings,
+                                       simulators: Bool) -> (items: [Item], skipped: [String]) {
+        let caches = scanAppCaches(excluding: claimed)
+        return (caches.items + (simulators ? scanSimulators(strings: strings) : []), caches.skipped)
+    }
+
+    private static func scanAppCaches(excluding claimed: Set<String>) -> (items: [Item], skipped: [String]) {
+        let fm = FileManager.default
+        let home = NSHomeDirectory()
+        let userData = chromiumUserDataFolders().filter { folder in
+            !claimed.contains { SystemDataSupport.root(holding: folder.path, among: [$0]) != nil }
+        }
+        let tools = SystemDataSupport.toolCaches.map { (url: URL(fileURLWithPath: home + $0.path, isDirectory: true), name: $0.name) }
+            .filter { isPlainDirectory($0.url) }
+        let inUse = rootsInUse(userData.map(\.path) + tools.map(\.url.path))
+        var found: [Item] = []
+        var skipped: [String] = []
+
+        func offer(_ url: URL, title: String) -> Bool {
+            guard isPlainDirectory(url) else { return false }
+            let size = directorySize(of: url, fm: fm)
+            guard size > 0 else { return false }
+            found.append(Item(url: url, category: .systemData, size: size, detail: title,
+                              recommended: true, title: title))
+            return true
+        }
+
+        for folder in userData {
+            let app = appName(ofUserData: folder)
+            if inUse.contains(folder.path) {
+                let holdsCache = SystemDataSupport.appCacheFolders.contains {
+                    isPlainDirectory(folder.appendingPathComponent($0, isDirectory: true))
+                }
+                if holdsCache { skipped.append(app) }
+                continue
+            }
+            for name in SystemDataSupport.appCacheFolders {
+                _ = offer(folder.appendingPathComponent(name, isDirectory: true), title: "\(app) · \(name)")
+            }
+            let profiles = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? []
+            for profile in profiles.sorted() where SystemDataSupport.isProfileFolder(profile) {
+                let profileURL = folder.appendingPathComponent(profile, isDirectory: true)
+                guard isPlainDirectory(profileURL) else { continue }
+                for name in SystemDataSupport.profileCacheFolders {
+                    _ = offer(profileURL.appendingPathComponent(name, isDirectory: true),
+                              title: "\(app) · \(profile) · \(name)")
+                }
+            }
+        }
+        for tool in tools {
+            if inUse.contains(tool.url.path) { skipped.append(tool.name); continue }
+            _ = offer(tool.url, title: tool.name)
+        }
+        return (sorted(found), skipped)
+    }
+
+    /// Chromium user data folders in Application Support: an app's own
+    /// folder (Code, Claude) or, for the browsers that nest it, one level
+    /// further down (Google/Chrome). Apple's folders are never opened: some
+    /// of them ask for Contacts or Full Disk Access on sight.
+    private static func chromiumUserDataFolders() -> [URL] {
+        let fm = FileManager.default
+        let support = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support", isDirectory: true)
+        guard let entries = try? fm.contentsOfDirectory(atPath: support.path) else { return [] }
+        var found: [URL] = []
+        for entry in entries.sorted() where SystemDataSupport.mayLookInside(entry) {
+            let url = support.appendingPathComponent(entry, isDirectory: true)
+            if isChromiumUserData(url) {
+                found.append(url)
+            } else if SystemDataSupport.nestingVendors.contains(entry), isPlainDirectory(url) {
+                for child in ((try? fm.contentsOfDirectory(atPath: url.path)) ?? []).sorted()
+                where !child.hasPrefix(".") {
+                    let inner = url.appendingPathComponent(child, isDirectory: true)
+                    if isChromiumUserData(inner) { found.append(inner) }
+                }
+            }
+        }
+        return found.map(\.standardizedFileURL)
+    }
+
+    private static func isChromiumUserData(_ url: URL) -> Bool {
+        guard isPlainDirectory(url) else { return false }
+        let marker = url.appendingPathComponent(SystemDataSupport.chromiumMarker)
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: marker.path, isDirectory: &isDirectory)
+            && !isDirectory.boolValue
+    }
+
+    /// The app's name for a user data folder: Code, or Chrome for
+    /// Google/Chrome, or Arc for Arc/User Data.
+    private static func appName(ofUserData folder: URL) -> String {
+        folder.lastPathComponent == "User Data"
+            ? folder.deletingLastPathComponent().lastPathComponent
+            : folder.lastPathComponent
+    }
+
+    /// A real folder, not a link to one.
+    private static func isPlainDirectory(_ url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        return !UninstallerSupport.isSymbolicLink(url)
+            && FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+            && isDirectory.boolValue
+    }
+
+    /// Checked again right before a cache goes to the Trash: still one the
+    /// search offers, and its app or tool still closed.
+    private static func isSystemDataCache(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.path
+        let home = NSHomeDirectory()
+        if SystemDataSupport.toolCaches.contains(where: { home + $0.path == path }) {
+            return rootsInUse([path]).isEmpty
+        }
+        let name = url.lastPathComponent
+        let parent = url.deletingLastPathComponent().standardizedFileURL
+        let folders = Set(chromiumUserDataFolders().map(\.path))
+        let owner: String
+        if SystemDataSupport.appCacheFolders.contains(name), folders.contains(parent.path) {
+            owner = parent.path
+        } else if SystemDataSupport.profileCacheFolders.contains(name),
+                  SystemDataSupport.isProfileFolder(parent.lastPathComponent),
+                  folders.contains(parent.deletingLastPathComponent().standardizedFileURL.path) {
+            owner = parent.deletingLastPathComponent().standardizedFileURL.path
+        } else {
+            return false
+        }
+        return rootsInUse([owner]).isEmpty
+    }
+
+    /// The roots some process of this user holds a file open in right now:
+    /// an app that is running keeps its databases and locks open.
+    private static func rootsInUse(_ roots: [String]) -> Set<String> {
+        guard !roots.isEmpty else { return [] }
+        // The kernel names open files by their real path (/private/var, not /var).
+        let real = roots.map { root -> String in
+            guard let resolved = realpath(root, nil) else { return root }
+            defer { free(resolved) }
+            return String(cString: resolved)
+        }
+        let inUse = SystemDataSupport.rootsInUse(real, openPaths: openFilePaths())
+        return Set(zip(roots, real).filter { inUse.contains($0.1) }.map(\.0))
+    }
+
+    /// Every file this user's processes hold open, as lsof would list them.
+    private static func openFilePaths() -> [String] {
+        let capacity = proc_listallpids(nil, 0)
+        guard capacity > 0 else { return [] }
+        var pids = [pid_t](repeating: 0, count: Int(capacity) + 64)
+        let listed = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        let user = getuid()
+        var paths: [String] = []
+        for pid in pids.prefix(Int(max(0, listed))) where pid > 0 {
+            var info = proc_bsdshortinfo()
+            guard proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info,
+                               Int32(MemoryLayout<proc_bsdshortinfo>.size)) > 0,
+                  info.pbsi_uid == user else { continue }
+            let bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+            guard bytes > 0 else { continue }
+            var fds = [proc_fdinfo](repeating: proc_fdinfo(),
+                                    count: Int(bytes) / MemoryLayout<proc_fdinfo>.size + 16)
+            let filled = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &fds,
+                                      Int32(fds.count * MemoryLayout<proc_fdinfo>.size))
+            guard filled > 0 else { continue }
+            for fd in fds.prefix(Int(filled) / MemoryLayout<proc_fdinfo>.size)
+            where fd.proc_fdtype == PROX_FDTYPE_VNODE {
+                var vnode = vnode_fdinfowithpath()
+                guard proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDVNODEPATHINFO, &vnode,
+                                     Int32(MemoryLayout<vnode_fdinfowithpath>.size)) > 0 else { continue }
+                let path = withUnsafeBytes(of: vnode.pvip.vip_path) { raw in
+                    String(decoding: raw.prefix(while: { $0 != 0 }), as: UTF8.self)
+                }
+                if !path.isEmpty { paths.append(path) }
+            }
+        }
+        return paths
+    }
+
+    // MARK: Simulators
+
+    /// The simctl of the Xcode in use. Never through xcrun: without Xcode
+    /// that offers to install the Command Line Tools.
+    private static func simctl() -> String? {
+        var directories: [String] = []
+        if let environment = ProcessInfo.processInfo.environment["DEVELOPER_DIR"], !environment.isEmpty {
+            directories.append(environment)
+        }
+        if let selected = try? FileManager.default.destinationOfSymbolicLink(atPath: "/var/db/xcode_select_link") {
+            directories.append(selected)
+        }
+        directories += ["/Applications/Xcode.app/Contents/Developer",
+                        "/Applications/Xcode-beta.app/Contents/Developer"]
+        return SystemDataSupport.simctlPath(developerDirectories: directories,
+                                            fileExists: { FileManager.default.isExecutableFile(atPath: $0) })
+    }
+
+    private static func simctlOutput(_ simctl: String, _ arguments: [String]) -> Data {
+        BoundedProcessRunner.run(simctl, arguments, timeout: 30, maxOutputBytes: 8 * 1024 * 1024).output
+    }
+
+    /// Each system image Xcode may delete, with the simulators that run only
+    /// on it, and the simulators left without their system. All unchecked:
+    /// they come back only by downloading them again.
+    private static func scanSimulators(strings: CleanerSystemDataStrings) -> [Item] {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: NSHomeDirectory() + "/Library/Developer/CoreSimulator")
+                || fm.fileExists(atPath: "/Library/Developer/CoreSimulator"),
+              let simctl = simctl() else { return [] }
+        let runtimes = SystemDataSupport.runtimes(fromJSON: simctlOutput(simctl, ["runtime", "list", "-j"]))
+        let devices = SystemDataSupport.devices(fromJSON: simctlOutput(simctl, ["list", "devices", "-j"]))
+        func folderSize(_ device: SystemDataSupport.SimulatorDevice) -> Int64 {
+            SystemDataSupport.deviceFolder(of: device)
+                .map { directorySize(of: URL(fileURLWithPath: $0, isDirectory: true), fm: fm) } ?? 0
+        }
+        var found: [Item] = []
+        for runtime in runtimes where runtime.deletable && runtime.sizeBytes > 0 && !runtime.path.isEmpty {
+            let bound = SystemDataSupport.devices(boundTo: runtime, runtimes: runtimes, devices: devices)
+            let used = runtime.lastUsed.map {
+                String(format: strings.lastUsedFormat,
+                       DateFormatter.localizedString(from: $0, dateStyle: .medium, timeStyle: .none))
+            } ?? strings.neverUsed
+            let subtitle = bound.isEmpty ? used
+                : used + " · " + String(format: strings.withSimulatorsFormat,
+                                        bound.map(\.name).joined(separator: ", "))
+            found.append(Item(url: URL(fileURLWithPath: runtime.path), category: .systemData,
+                              size: runtime.sizeBytes + bound.reduce(0) { $0 + folderSize($1) },
+                              detail: runtime.identifier, recommended: false,
+                              removal: .simulatorRuntime(identifier: runtime.identifier,
+                                                         devices: bound.map(\.udid)),
+                              title: "\(runtime.platform) \(runtime.version) (\(runtime.build))",
+                              subtitle: subtitle))
+        }
+        for device in devices where !device.isAvailable {
+            guard let folder = SystemDataSupport.deviceFolder(of: device) else { continue }
+            let size = folderSize(device)
+            guard size > 0 else { continue }
+            found.append(Item(url: URL(fileURLWithPath: folder, isDirectory: true), category: .systemData,
+                              size: size, detail: device.udid, recommended: false,
+                              removal: .simulatorDevice(udid: device.udid),
+                              title: device.name, subtitle: strings.orphanedSimulator))
+        }
+        return sorted(found)
+    }
+
+    /// Deletes through simctl what the scan found, after checking it is
+    /// still there: a system image Xcode may delete, or a simulator still
+    /// without its system.
+    private static func removeSimulator(_ removal: Removal) -> Bool {
+        guard let simctl = simctl() else { return false }
+        switch removal {
+        case .trash:
+            return false
+        case let .simulatorRuntime(identifier, devices):
+            let runtimes = SystemDataSupport.runtimes(fromJSON: simctlOutput(simctl, ["runtime", "list", "-j"]))
+            guard runtimes.contains(where: { $0.identifier == identifier && $0.deletable }) else { return false }
+            let deleted = BoundedProcessRunner.run(simctl, ["runtime", "delete", identifier],
+                                                   timeout: 600, maxOutputBytes: 1024 * 1024)
+            guard deleted.status == 0, !deleted.timedOut else { return false }
+            let left = Set(SystemDataSupport.devices(fromJSON: simctlOutput(simctl, ["list", "devices", "-j"]))
+                .map(\.udid))
+            for udid in devices where left.contains(udid) {
+                _ = BoundedProcessRunner.run(simctl, ["delete", udid], timeout: 120, maxOutputBytes: 1024 * 1024)
+            }
+            return true
+        case let .simulatorDevice(udid):
+            let devices = SystemDataSupport.devices(fromJSON: simctlOutput(simctl, ["list", "devices", "-j"]))
+            guard devices.contains(where: { $0.udid == udid && !$0.isAvailable }) else { return false }
+            let deleted = BoundedProcessRunner.run(simctl, ["delete", udid], timeout: 120, maxOutputBytes: 1024 * 1024)
+            return deleted.status == 0 && !deleted.timedOut
+        }
     }
 
     // MARK: - Helpers

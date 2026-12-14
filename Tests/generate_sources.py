@@ -1421,6 +1421,7 @@ def main():
           + "}\n}\n")
     cleaner = "Sources/Vorssaint/Services/Cleaner/JunkCleaner.swift"
     write("CleanerEligibilityBodies.swift", "import Foundation\nextension CleanerEligibilityTests {\n"
+          + declaration(cleaner, "    enum Removal:")
           + declaration(cleaner, "    struct Item:")
           + declaration(cleaner, "    private static let leftoverRoots:", closing="]")
           + declaration(cleaner, "    private static func isDirectLeftoverRootChild(")
@@ -1433,7 +1434,10 @@ def main():
                     for name in ["scanLeftovers(", "appendLeftovers(", "scanCaches(", "scanLogs(",
                                  "scanOrphanedLaunchPlists(", "directorySize(", "fileSize(", "sorted(",
                                  "scanScreenshots(", "isScreenCapture(", "extendedAttribute(",
-                                 "installedAudioPluginBundleIDs(", "cachedAppLookup("])
+                                 "installedAudioPluginBundleIDs(", "cachedAppLookup(",
+                                 "scanAppCaches(", "chromiumUserDataFolders(", "isChromiumUserData(",
+                                 "appName(ofUserData", "isPlainDirectory(", "isSystemDataCache(",
+                                 "rootsInUse(", "openFilePaths("])
           + declaration(cleaner, "    private static func leftoverOwner(")
           + declaration(cleaner, "    private static func containerOwner(")
           + declaration(cleaner, "    private static func mayRemove(")

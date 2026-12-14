@@ -9,6 +9,7 @@ enum CleanerScanFlowTests {
     typealias Item = CleanerEligibilityTests.Item
     enum CleanupAction: Equatable {
         case bootout(URL), trash(URL), finderConsent(String), finder([URL]), emptyTrash
+        case simulator(CleanerEligibilityTests.Removal)
     }
     struct FixtureTrash {
         static let `default` = FixtureTrash()
@@ -36,6 +37,7 @@ enum CleanerScanFlowTests {
         var phase: Phase = .idle
         var items: [Item] = []
         var scanningCategory: CleanerSupport.Category?
+        var openAppsSkipped: [String] = []
         var scanToken = UUID()
         var scanCancellation: CleanerSupport.ScanCancellation?
         static var scanned: [CleanerSupport.Category] = []
@@ -100,6 +102,17 @@ enum CleanerScanFlowTests {
         static func scanDeviceBackups() -> [Item] { record(.deviceBackups) }
         static func screenshotSearch() -> (folders: [URL], days: Int)? { ([], 30) }
         static func scanScreenshots(in folders: [URL], days: Int) -> [Item] { record(.screenshots) }
+        static var systemDataOn = true
+        static var simulatorScans: [Bool] = []
+        static func systemDataSearch() -> CleanerSystemDataStrings? { systemDataOn ? .english : nil }
+        static func scanSystemData(excluding: Set<String>, strings: CleanerSystemDataStrings,
+                                   simulators: Bool) -> (items: [Item], skipped: [String]) {
+            simulatorScans.append(simulators)
+            return (record(.systemData), fixtureApps == nil ? ["Claude"] : [])
+        }
+        static func removeSimulator(_ removal: CleanerEligibilityTests.Removal) -> Bool {
+            perform(.simulator(removal))
+        }
     }
 
     static func scanFixture(installedApps: Set<String>, attended: Bool = false) -> [Item] {
@@ -210,6 +223,25 @@ enum CleanerScanFlowTests {
                      && afterConsent.phase == .done(freed: 0, failed: mixed.count)
                      && afterConsent.appReads == 2 && afterConsent.pluginReads == 2,
                      "Finder receives only the still-unowned preference after consent, leaving the login item in place")
+
+        let runtime = CleanerEligibilityTests.Removal.simulatorRuntime(identifier: "R1", devices: ["D1"])
+        let orphanDevice = CleanerEligibilityTests.Removal.simulatorDevice(udid: "D2")
+        let simulators = [
+            Item(url: home.appendingPathComponent("AssetData"), category: .systemData, size: 800,
+                 detail: "R1", recommended: true, removal: runtime, title: "iOS 27.2 (24B8117)"),
+            Item(url: home.appendingPathComponent("D2"), category: .systemData, size: 30,
+                 detail: "D2", recommended: true, removal: orphanDevice, title: "Old iPhone"),
+        ]
+        let deleted = cleanFixture(simulators)
+        suite.expect(deleted.actions == [.simulator(runtime), .simulator(orphanDevice)]
+                     && deleted.phase == .done(freed: 830, failed: 0),
+                     "simulators go through simctl, never the Trash or Finder")
+        let refusedSimulators = cleanFixture(simulators) { action in
+            action != .simulator(runtime)
+        }
+        suite.expect(refusedSimulators.actions == [.simulator(runtime), .simulator(orphanDevice)]
+                     && refusedSimulators.phase == .done(freed: 30, failed: 1),
+                     "a simulator simctl kept counts as left in place")
     }
 
     static func run(_ suite: TestSuite) {
@@ -258,6 +290,27 @@ enum CleanerScanFlowTests {
         Queue.drain()
         suite.expect(Scanner.scanned == all.filter { $0 != .screenshots } && cleaner.phase == .results,
                      "an unattended scan never reads the screenshot folders")
+
+        cleaner.reset()
+        Scanner.scanned = []
+        Scanner.simulatorScans = []
+        cleaner.scan(attended: true)
+        Queue.drain()
+        cleaner.scan(attended: false)
+        Queue.drain()
+        suite.expect(Scanner.simulatorScans == [true, false] && cleaner.openAppsSkipped == ["Claude"],
+                     "simulators are searched only with someone watching, and open apps are named")
+        cleaner.reset()
+        suite.expect(cleaner.openAppsSkipped.isEmpty, "closing the results forgets the open apps")
+        Scanner.scanned = []
+        Scanner.systemDataOn = false
+        cleaner.scan(attended: true)
+        Queue.drain()
+        Scanner.systemDataOn = true
+        suite.expect(Scanner.scanned == all.filter { $0 != .systemData },
+                     "turning System Data off leaves it out of the scan")
+        cleaner.reset()
+        Scanner.scanned = []
 
         do {
             try checkCleanupInventories(suite)

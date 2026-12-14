@@ -11,6 +11,7 @@ enum CleanerLayoutTests {
         case safe, optional
         var id: Self { self }
         var isSafe: Bool { self == .safe }
+        var isSystemData: Bool { false }
     }
     struct Strings {
         let cleanerNothingFound = "Nothing found"
@@ -24,6 +25,7 @@ enum CleanerLayoutTests {
         let compact = true
         let cleaner = Cleaner()
         let l10n = Localization()
+        let systemDataStrings = CleanerSystemDataStrings.english
         let expanded: Bool
         var body: some View { resultsState }
         var resultsHeader: some View { Text("Cleaner").padding(12) }

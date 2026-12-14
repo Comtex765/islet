@@ -214,6 +214,7 @@ struct MetricsTests {
             }),
             ("cleaner", {
                 CleanerEligibilityTests.run(suite)
+                CleanerSystemDataTests.run(suite)
                 CleanerLastRunContract.run(suite)
                 CleanerScanFlowTests.run(suite)
                 CleanerLayoutTests.run(suite)
