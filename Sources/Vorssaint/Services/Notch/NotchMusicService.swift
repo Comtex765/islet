@@ -260,14 +260,15 @@ final class NotchMusicService: ObservableObject {
     private func receive(_ reading: Reading) {
         if previewGuard.holds(current: playback, next: reading.playback, now: Date()) {
             heldPreview = reading
-            // Look again once it has had time to settle: a preview has
-            // stopped by then, a video someone opened is still playing.
+            // Look again once it has had time to settle: a preview has given
+            // way by then, a video someone opened is still playing, and a
+            // sound that ended has left what the browser went back to.
             if previewWork == nil {
                 let requested = generation
                 let work = DispatchWorkItem { [weak self] in
                     guard let self, self.generation == requested else { return }
                     self.previewWork = nil
-                    guard let held = self.heldPreview, held.playback?.isPlaying == true else { return }
+                    guard let held = self.heldPreview else { return }
                     self.heldPreview = nil
                     self.receive(held)
                 }

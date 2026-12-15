@@ -362,6 +362,18 @@ enum NotchMusicHardeningTests {
                      && guardian.holds(current: watching, next: reading("Preview", playing: false, revision: UUID()),
                                        now: now, enabled: true),
                      "a hover preview of another video still waits")
+        suite.expect(!guardian.holds(current: watching, next: reading("Preview", playing: false, revision: UUID()),
+                                     now: now.addingTimeInterval(NotchPreviewGuard.settleSeconds + 1), enabled: true),
+                     "what the browser still reports after the wait is shown, even paused")
+
+        var ended = NotchPreviewGuard()
+        let voiceMessage = reading("WhatsApp", playing: true, revision: UUID())
+        let backToVideo = reading("Video", playing: false, revision: UUID())
+        suite.expect(ended.holds(current: voiceMessage, next: backToVideo, now: now, enabled: true)
+                     && ended.holds(current: voiceMessage, next: backToVideo, now: now.addingTimeInterval(4), enabled: true)
+                     && !ended.holds(current: voiceMessage, next: backToVideo,
+                                     now: now.addingTimeInterval(NotchPreviewGuard.settleSeconds + 0.2), enabled: true),
+                     "a sound that ended gives way to the paused video the browser went back to")
     }
 
     /// The island announces a new song, never what a playing song keeps

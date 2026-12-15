@@ -250,8 +250,12 @@ struct NotchPreviewGuard {
             reset()
             return false
         }
-        // Another video that is not playing never replaces one that is.
-        guard next.isPlaying else { return true }
+        // Another video waits, playing or not: a hover preview plays for a
+        // moment, and can stay listed paused as it ends. What the browser
+        // still reports once the wait is over is shown. Held for good, a
+        // paused video kept a sound that had ended, a voice message in a web
+        // app say, playing on the island while the browser had gone back to
+        // the paused video.
         let key = [next.track.title, next.track.artist].compactMap { $0 }.joined(separator: "\n")
         if candidate != key { candidate = key; candidateSince = now; return true }
         return now.timeIntervalSince(candidateSince ?? now) < Self.settleSeconds
