@@ -11,19 +11,22 @@ struct NotchQueueView: View {
     private var text: NotchMusicExtrasStrings { FeatureStrings.notchMusicExtras(l10n.language) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(text.queue).font(.callout.weight(.semibold))
-                Spacer()
+        VStack(alignment: .leading, spacing: 6) {
+            // A section label under the player, quieter than the songs, and
+            // the island's own round button to refresh.
+            HStack(spacing: 6) {
+                Text(text.queue)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.6))
+                Spacer(minLength: 0)
                 if service.queueLoading || service.queueActionPending { ProgressView().controlSize(.mini) }
-                Button { service.refreshQueue() } label: {
-                    Image(systemName: "arrow.clockwise").frame(width: 28, height: 28).contentShape(Circle())
-                }
-                    .buttonStyle(.borderless).disabled(service.queueLoading || service.queueActionPending)
-                    .help(text.refresh).accessibilityLabel(text.refresh)
+                NotchIconButton(symbol: "arrow.clockwise", title: text.refresh) { service.refreshQueue() }
+                    .disabled(service.queueLoading || service.queueActionPending)
             }
+            .padding(.horizontal, QueueRow.inset)
             if service.queueActionFailed {
-                Text(text.actionFailed).font(.caption).foregroundStyle(.orange)
+                Text(text.actionFailed).font(.system(size: 11)).foregroundStyle(.orange)
+                    .padding(.horizontal, QueueRow.inset)
             }
             if let queue = service.upcoming, !service.upcomingRows.isEmpty {
                 ScrollView {
@@ -54,8 +57,12 @@ struct NotchQueueView: View {
 }
 
 /// One song of the queue, a compact line: a double click anywhere on it
-/// plays it, as its play button does.
+/// plays it, as its play button does. The button shows with the pointer,
+/// so the list reads as songs, not a column of play signs.
 private struct QueueRow: View {
+    /// The songs sit this far inside the light that marks the row, and the
+    /// label and refresh button above line up with them.
+    static let inset: CGFloat = 6
     let item: NotchQueueItem
     let artwork: NSImage?
     let canPlay: Bool
@@ -63,6 +70,7 @@ private struct QueueRow: View {
     let playNow: String
     let play: () -> Void
     @State private var hovered = false
+    private var lit: Bool { hovered && canPlay && playable }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -75,21 +83,25 @@ private struct QueueRow: View {
             }.frame(maxWidth: .infinity, alignment: .leading)
             if canPlay {
                 Button(action: play) {
-                    Image(systemName: "play.fill").font(.system(size: 10))
-                        .frame(width: 24, height: 24).contentShape(Circle())
+                    Image(systemName: "play.fill").font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(width: 28, height: 28).contentShape(Circle())
                 }
-                .buttonStyle(NotchButtonStyle(cornerRadius: 12))
+                // The row already lights; the button only lifts.
+                .buttonStyle(NotchButtonStyle(cornerRadius: 14, highlights: false))
                 .disabled(!playable)
+                .opacity(lit ? 1 : 0)
                 .help(playNow).accessibilityLabel("\(playNow): \(item.title)")
             }
         }
         .padding(.vertical, 4)
-        // The play button stays level with the refresh button above.
-        .padding(.horizontal, 2)
+        .padding(.horizontal, Self.inset)
         .background {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(.white.opacity(hovered && canPlay && playable ? 0.07 : 0))
+            // The island's control fill, as its pills and buttons have.
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(.white.opacity(lit ? 0.08 : 0))
         }
+        .animation(.easeOut(duration: 0.12), value: lit)
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
         .onTapGesture(count: 2) { if canPlay && playable { play() } }
