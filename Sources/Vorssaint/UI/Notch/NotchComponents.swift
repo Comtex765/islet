@@ -1072,12 +1072,14 @@ struct NotchMenuButton<Label: View>: View {
     let title: String
     let items: [NotchMenuItem]
     var cornerRadius: CGFloat = 6
+    /// A label that lights itself takes no wash.
+    var highlights = true
     @ViewBuilder let label: () -> Label
     @State private var anchor = NotchMenuAnchor()
 
     var body: some View {
         Button { anchor.popUp(items) } label: { label() }
-            .buttonStyle(NotchButtonStyle(cornerRadius: cornerRadius, lifts: false))
+            .buttonStyle(NotchButtonStyle(cornerRadius: cornerRadius, lifts: false, highlights: highlights))
             .background(NotchMenuAnchorView(anchor: anchor))
             .accessibilityLabel(title)
     }

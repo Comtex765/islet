@@ -274,6 +274,10 @@ struct NotchMusicView: View {
         }
     }
 
+    /// Under the shortcuts the play button's glyph sits nearer the row below
+    /// than the timeline above; this much evens the two.
+    private static var transportLift: CGFloat { NotchMusicShortcutSupport.isEnabled ? 4 : 0 }
+
     /// The player's own shuffle switch. A player not yet allowed to be
     /// controlled asks for that first, as the playback buttons do.
     private var shuffleButton: some View {
@@ -290,12 +294,15 @@ struct NotchMusicView: View {
     private func transportRow<Leading: View, Middle: View>(
         @ViewBuilder leading: () -> Leading, @ViewBuilder middle: (CGFloat) -> Middle) -> some View {
         let slot = size.width / 5
+        // The personal player sets shuffle and the output on the edges the
+        // times, the cover and the shortcuts start and end on.
+        let edges = NotchMusicShortcutSupport.isEnabled
         // An empty place keeps its width: a missing button must not pull the
         // transport off the island's middle.
         return HStack(spacing: 0) {
-            Color.clear.frame(width: slot).overlay { leading() }
+            Color.clear.frame(width: slot).overlay(alignment: edges ? .leading : .center) { leading() }
             middle(slot).frame(width: slot * 3)
-            Color.clear.frame(width: slot).overlay {
+            Color.clear.frame(width: slot).overlay(alignment: edges ? .trailing : .center) {
                 if AppFeature.mixer.isAvailable { NotchMusicOutputButton() }
             }
         }
@@ -357,7 +364,10 @@ struct NotchMusicView: View {
             } middle: { slot in
                 NotchMusicTransport(playback: playback, slot: slot)
             }
-            .padding(.top, NotchLayout.rowSpacing)
+            // As much room from the timeline to the buttons as from them to
+            // the shortcuts: the row rises without changing the island's height.
+            .padding(.top, NotchLayout.rowSpacing - Self.transportLift)
+            .padding(.bottom, Self.transportLift)
             volumeRow
             shortcutsRow
             Color.clear.frame(height: NotchLayout.musicBottomRoom)
@@ -432,6 +442,30 @@ struct NotchMusicView: View {
     }
 }
 
+/// Shuffle and the output in the personal player: the glyph alone, as the
+/// transport's are, smaller and quieter than them, brighter under the
+/// pointer. Its edge sits on the row's edge, level with the times and the
+/// shortcuts, while the pointer's room around it reaches past that edge.
+private struct NotchMusicEdgeGlyph: View {
+    let symbol: String
+    var tint: Color? = nil
+    var enabled = true
+    @State private var hovered = false
+    private let reach: CGFloat = 10
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(tint ?? .white.opacity(!enabled ? 0.3 : hovered ? 0.95 : 0.65))
+            .contentTransition(.symbolEffect(.replace))
+            .frame(height: NotchLayout.musicTransportHeight)
+            .padding(.horizontal, reach)
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
+            .padding(.horizontal, -reach)
+    }
+}
+
 /// A switch beside the transport, drawn like its buttons: a dimmed glyph
 /// with no plate while it is off. On, it takes the timeline's colour on the
 /// faint plate the island's other toggles use, which still reads where a
@@ -451,8 +485,26 @@ private struct NotchMusicSideButton: View {
     private let plate: CGFloat = 32
 
     var body: some View {
+        if NotchMusicShortcutSupport.isEnabled {
+            // Of a piece with the transport: a glyph and no plate, on, the
+            // timeline's colour.
+            Button(action: action) {
+                NotchMusicEdgeGlyph(symbol: symbol, tint: active ? tint : nil, enabled: isEnabled)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: active)
+            }
+            .buttonStyle(NotchButtonStyle(cornerRadius: 14, lifts: false, highlights: false))
+            .help(hint ?? title)
+            .accessibilityLabel(title)
+            .accessibilityHint(hint ?? "")
+            .accessibilityAddTraits(active ? .isSelected : [])
+        } else {
+            platedBody
+        }
+    }
+
+    private var platedBody: some View {
         let glass = NotchGlassControls.shown(on: glassSurface)
-        Button(action: action) {
+        return Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(active ? tint : .white.opacity(isEnabled ? (glass ? 0.8 : 0.55) : 0.3))
@@ -515,16 +567,22 @@ private struct NotchMusicOutputButton: View {
     }
 
     var body: some View {
-        NotchMenuButton(title: l10n.s.mixerSystemOutputTitle, items: items, cornerRadius: 22) {
+        NotchMenuButton(title: l10n.s.mixerSystemOutputTitle, items: items, cornerRadius: 22,
+                        highlights: !NotchMusicShortcutSupport.isEnabled) {
             let glass = NotchGlassControls.shown(on: glassSurface)
-            // Across from shuffle it takes the same round plate.
-            Image(systemName: symbol)
-                .font(.system(size: compact ? 13 : 16, weight: .semibold))
-                .foregroundStyle(.white.opacity(compact ? 0.7 : glass ? 0.8 : 0.55))
-                .frame(width: compact ? 28 : 32, height: compact ? 28 : 32)
-                .modifier(NotchGlassPlate(glass: glass) { $0 })
-                .frame(width: compact ? 28 : 44, height: compact ? 28 : 44)
-                .contentShape(Circle())
+            if NotchMusicShortcutSupport.isEnabled && !compact {
+                // Across from shuffle, the same bare glyph.
+                NotchMusicEdgeGlyph(symbol: symbol)
+            } else {
+                // Across from shuffle it takes the same round plate.
+                Image(systemName: symbol)
+                    .font(.system(size: compact ? 13 : 16, weight: .semibold))
+                    .foregroundStyle(.white.opacity(compact ? 0.7 : glass ? 0.8 : 0.55))
+                    .frame(width: compact ? 28 : 32, height: compact ? 28 : 32)
+                    .modifier(NotchGlassPlate(glass: glass) { $0 })
+                    .frame(width: compact ? 28 : 44, height: compact ? 28 : 44)
+                    .contentShape(Circle())
+            }
         }
         .help(mixer.outputSwitchError ?? deviceName)
         .accessibilityValue(deviceName)
