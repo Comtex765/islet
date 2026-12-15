@@ -12,17 +12,17 @@ struct NotchQueueView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // A section label under the player, quieter than the songs, and
-            // the island's own round button to refresh.
+            // A section label under the player, quieter than the songs. The
+            // list follows the player on its own, so it needs no refresh.
             HStack(spacing: 6) {
                 Text(text.queue)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.6))
                 Spacer(minLength: 0)
                 if service.queueLoading || service.queueActionPending { ProgressView().controlSize(.mini) }
-                NotchIconButton(symbol: "arrow.clockwise", title: text.refresh) { service.refreshQueue() }
-                    .disabled(service.queueLoading || service.queueActionPending)
             }
+            // The same height while loading, so the songs never jump.
+            .frame(height: 20)
             .padding(.horizontal, QueueRow.inset)
             if service.queueActionFailed {
                 Text(text.actionFailed).font(.system(size: 11)).foregroundStyle(.orange)
@@ -61,7 +61,7 @@ struct NotchQueueView: View {
 /// so the list reads as songs, not a column of play signs.
 private struct QueueRow: View {
     /// The songs sit this far inside the light that marks the row, and the
-    /// label and refresh button above line up with them.
+    /// label above lines up with them.
     static let inset: CGFloat = 6
     let item: NotchQueueItem
     let artwork: NSImage?
